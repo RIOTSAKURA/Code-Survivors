@@ -6,7 +6,7 @@ import { ENEMY_DEFS, SPAWN_POOL } from '../data/enemies';
 import { Fx } from '../systems/fx';
 import { sfx } from '../core/audio';
 import { applyTextResolution, setupFixedCamera, viewHeight, viewWidth } from '../core/hidpi';
-import { readBest, formatTime } from '../core/records';
+import { bestClear, bestEndless, bestSurvival, formatTime, readRecords } from '../core/records';
 
 interface Marcher {
   x: number;
@@ -90,7 +90,7 @@ export class MenuScene extends Phaser.Scene {
     const controls = this.add
       .text(
         0,
-        -70,
+        -36,
         [
           'WASD / ARROWS   move',
           'AUTO            fire at nearest bug',
@@ -108,21 +108,39 @@ export class MenuScene extends Phaser.Scene {
       )
       .setOrigin(0.5);
 
-    const best = readBest();
-    const record = best
-      ? `BEST RUN   ${formatTime(best.time)}   ${best.kills} kills   LVL ${best.level}`
-      : 'BEST RUN   --:--   no data';
+    const book = readRecords();
+    const clear = bestClear(book);
+    const endless = bestEndless(book);
+    const survival = bestSurvival(book);
+    const legacy = Boolean(survival && book.legacy && survival.rules === book.legacy.rules);
+    const line = (label: string, entry: typeof clear, tag = '') =>
+      entry
+        ? `${label}  ${formatTime(entry.time)}  slots ${entry.slots}  ${entry.kills} kills${tag}`
+        : `${label}  --:--  no data`;
+    const slotClears = book.records
+      .filter((entry) => entry.mode === 'standard' && entry.result === 'clear')
+      .sort((a, b) => a.slots - b.slots)
+      .map((entry) => `${entry.slots} ${formatTime(entry.time)}`)
+      .join('   ');
+    const record = [
+      line('FASTEST CLEAR ', clear),
+      line('ENDLESS BEST  ', endless),
+      line('SURVIVAL BEST ', survival, legacy ? '  legacy' : ''),
+      `SLOT CLEARS     ${slotClears || '--'}`,
+    ].join('\n');
 
     const recordText = this.add
-      .text(0, 60, record, {
+      .text(0, 78, record, {
         fontFamily: MONO_FONT,
-        fontSize: '15px',
+        fontSize: '13px',
         color: '#00ff41',
+        align: 'center',
+        lineSpacing: 3,
       })
       .setOrigin(0.5);
 
     const codex = this.add
-      .text(0, 108, '[ C ]  查阅图鉴 codex（武器 / 敌人 / 掉落 / 地形 / 事件 / 被动）', {
+      .text(0, 132, '[ C ]  查阅图鉴 codex（武器 / 敌人 / 掉落 / 地形 / 事件 / 被动）', {
         fontFamily: MONO_FONT,
         fontSize: '15px',
         color: '#7f849c',
@@ -130,7 +148,7 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const prompt = this.add
-      .text(0, 152, '[ ENTER / CLICK ]  npm start', {
+      .text(0, 176, '[ ENTER / CLICK ]  npm start', {
         fontFamily: MONO_FONT,
         fontSize: '22px',
         color: '#ffe066',
@@ -139,7 +157,7 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const modules = this.add
-      .text(0, 220, 'modules:  ;   ()   !   /regex/   //   fn()    ++  >>  []  {}  =>  T  ||  ~', {
+      .text(0, 240, 'modules:  ;   ()   !   /regex/   //   fn()    ++  >>  []  {}  =>  T  ||  ~', {
         fontFamily: MONO_FONT,
         fontSize: '13px',
         color: '#7f849c',

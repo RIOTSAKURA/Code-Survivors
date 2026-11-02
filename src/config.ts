@@ -27,6 +27,7 @@ export const PALETTE = {
 };
 
 export const RUN = {
+  rulesVersion: 2,
   weaponSlots: 6,
   rerolls: 2,
   skips: 2,
@@ -264,7 +265,13 @@ export const CONE_WALL = {
 
 export const RARE = {
   limit: 2,
-  reflectCharge: { perKill: 34, need: 100 },
+  reflectCharge: {
+    perKill: 34,
+    summonedScale: 0.35,
+    perBossHit: 8,
+    bossInterval: 1.1,
+    need: 100,
+  },
   gcVulnerable: { duration: 3.5, mult: 1.28 },
   focusTransfer: { ratio: 0.5, range: 340 },
   burnDetonate: { durationScale: 0.65, blastScale: 0.9 },
@@ -272,6 +279,8 @@ export const RARE = {
 
 export const COMBAT = {
   startAt: 180,
+  recovery: 12,
+  hazardCalm: 6,
   themes: [
     {
       id: 'support',

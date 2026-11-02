@@ -3,6 +3,7 @@ import {
   BOSS,
   BOSS2,
   BREAKPOINT,
+  COMBAT,
   CONE_WALL,
   DAEMON,
   DEADLOCK,
@@ -61,11 +62,14 @@ import {
   spawnRate,
 } from '../data/enemies';
 import {
+  advanceThemeClock,
+  beginThemeRecovery,
+  createThemeClock,
   pickThemedEnemyType,
-  themeAt,
   themeCapBonus,
+  themeForClock,
 } from '../data/themes';
-import type { ActiveTheme } from '../data/themes';
+import type { ActiveTheme, ThemeClock } from '../data/themes';
 import {
   BOMB_BURN,
   BOMB_CHAIN,
@@ -130,9 +134,13 @@ import {
 import type { PacketFragment, Terrain, TerrainEvent, TerrainZone } from '../data/terrain';
 import { isZoneSpent, stepCharge, zoneHazard, zoneMods } from '../systems/terrain';
 import type { ZoneMods } from '../systems/terrain';
+import { BURN_PATCH_LIMIT, evictOverflowBurnPatches } from '../systems/burn';
+import type { BurnPatch } from '../systems/burn';
 import { Fx } from '../systems/fx';
 import { dampOrbVelocity, homeOrbVelocity, orbTier } from '../systems/loot';
+import { resolveDirectHit } from '../systems/damage';
 import { pointSegmentDistance } from '../systems/hazards';
+import { reflectBossHitCharge, reflectKillCharge } from '../systems/reflectCharge';
 import { reflectBullet } from '../systems/shield';
 import {
   applyBossReward,
@@ -163,17 +171,6 @@ interface BossEntrance {
   holdAt: number;
   returning: boolean;
   returnEnd: number;
-}
-
-interface BurnPatch {
-  x: number;
-  y: number;
-  radius: number;
-  damage: number;
-  until: number;
-  nextTick: number;
-  fxAt: number;
-  detonate: number;
 }
 
 interface CommentWall {
@@ -287,6 +284,8 @@ export class GameScene extends Phaser.Scene {
   private eventBag: TerrainEvent['kind'][] = [];
   private parallelFxAt = -10;
   private reflectCharge = 0;
+  private lastBossReflectChargeAt = -10;
+  private reflectShieldActive = false;
   private weakFxAt = -10;
   private gcCharge = 0;
   private gcLastPickup = -10;
@@ -300,6 +299,7 @@ export class GameScene extends Phaser.Scene {
   private orbLifeScale = 1;
   private entrance: BossEntrance | null = null;
   private activeBoss: Enemy | null = null;
+  private themeClock: ThemeClock = createThemeClock();
   private activeTheme: ActiveTheme | null = null;
   private themeKey = '';
   private pendingVictory = false;
@@ -372,6 +372,8 @@ export class GameScene extends Phaser.Scene {
     this.eventBag = [];
     this.parallelFxAt = -10;
     this.reflectCharge = 0;
+    this.lastBossReflectChargeAt = -10;
+    this.reflectShieldActive = false;
     this.weakFxAt = -10;
     this.gcCharge = 0;
     this.gcLastPickup = -10;
@@ -385,6 +387,7 @@ export class GameScene extends Phaser.Scene {
     this.orbLifeScale = this.readQaOrbLife();
     this.entrance = null;
     this.activeBoss = null;
+    this.themeClock = createThemeClock();
     this.activeTheme = null;
     this.themeKey = '';
     this.pendingVictory = false;
@@ -418,6 +421,7 @@ export class GameScene extends Phaser.Scene {
     hud.skips = this.run.skips;
     hud.weaponSlots = this.run.weaponSlots;
     hud.victory = false;
+    hud.endless = false;
     hud.hazards = { links: 0, marks: 0, breakpoints: 0, daemons: 0, empowered: 0 };
     hud.panel = null;
     hud.panelCards = 0;
@@ -611,7 +615,7 @@ export class GameScene extends Phaser.Scene {
     this.updatePlayer(dt);
     this.updateFocus();
     this.updatePassives(dt);
-    this.updateThemes();
+    this.updateThemes(dt);
     this.updateTerrain(dt);
     this.updateEnemies(dt);
     this.updateDeadlockLinks();
@@ -667,6 +671,7 @@ export class GameScene extends Phaser.Scene {
     const skip = Number(new URLSearchParams(window.location.search).get('skip') ?? '0');
     if (!Number.isFinite(skip) || skip <= 0) return;
     this.run.time = skip;
+    this.themeClock.elapsed = skip;
     const bossIndex = Math.max(0, Math.floor((skip - SPAWN.bossFirstAt) / SPAWN.bossEvery) + 1);
     this.nextBossAt = SPAWN.bossFirstAt + bossIndex * SPAWN.bossEvery;
     this.nextEventAt = skip + TERRAIN.eventSystem.firstDelay;
@@ -1221,7 +1226,9 @@ export class GameScene extends Phaser.Scene {
         if (enemy.dead) continue;
         if (Math.hypot(enemy.x - zone.x, enemy.y - zone.y) > zone.radius) continue;
         if (zone.kind === 'leak') enemy.slowUntil = this.run.time + 0.2;
-        if (hazard.enemyDps > 0) this.damageEnemy(enemy, hazard.enemyDps * dt, false, 0, 0, false);
+        if (hazard.enemyDps > 0) {
+          this.damageEnemy(enemy, hazard.enemyDps * dt, false, 0, 0, false, 'terrain');
+        }
       }
     }
 
@@ -1717,12 +1724,13 @@ export class GameScene extends Phaser.Scene {
   private damageOverTime(amount: number, source = 'Hazard'): void {
     if (this.run.over || amount <= 0) return;
     this.lastDamageAt = this.run.time;
+    const incoming = amount * this.eventDamageTakenMult();
     if (this.typesafeShield) {
+      if (this.reflectShieldActive) this.addRareContribution('reflect_charge', incoming);
       this.run.summary.shieldsBlocked += 1;
       this.breakShield();
       return;
     }
-    const incoming = amount * this.eventDamageTakenMult();
     this.run.hp -= incoming;
     if (this.run.hp <= 0) {
       this.run.hp = 0;
@@ -1783,8 +1791,12 @@ export class GameScene extends Phaser.Scene {
     if (this.focusStacks > 0 && time - this.focusHitAt > window) {
       this.focusStacks = 0;
     }
-    if (this.focusStacks > 0 && (this.run.passives.cache ?? 0) > 0) {
-      this.run.summary.cacheActiveTime += dt;
+    if ((this.run.passives.cache ?? 0) > 0) {
+      this.run.summary.cacheOwnedTime += dt;
+      if (this.focusStacks > 0) {
+        this.run.summary.cacheActiveTime += dt;
+        this.run.summary.cacheStackTime += this.focusStacks * dt;
+      }
     }
     if (this.gcCharge > 0 && time - this.gcLastPickup > GC_PASSIVE.window) {
       this.gcCharge = 0;
@@ -1792,6 +1804,7 @@ export class GameScene extends Phaser.Scene {
     const typesafe = this.run.passives.typesafe ?? 0;
     if (typesafe > 0 && !this.typesafeShield && time - this.lastDamageAt >= TYPESAFE_PASSIVE.delay(typesafe)) {
       this.typesafeShield = true;
+      this.reflectShieldActive = false;
       this.fx.burst(this.playerX, this.playerY, PALETTE.white, 16, 220, 0.5, 0.8);
       this.fx.text(this.playerX, this.playerY - 40, 'TYPE SAFE', '#cdd6f4', 14);
       bus.emit('sfx', 'pickup');
@@ -1825,6 +1838,33 @@ export class GameScene extends Phaser.Scene {
       (sum, level) => sum + (level ?? 0),
       0,
     );
+  }
+
+  private addRareTrigger(id: RareModuleId, amount = 1): void {
+    this.run.summary.rareTriggers[id] = (this.run.summary.rareTriggers[id] ?? 0) + amount;
+  }
+
+  private addRareContribution(id: RareModuleId, amount: number): void {
+    if (amount === 0) return;
+    this.run.summary.rareContribution[id] =
+      (this.run.summary.rareContribution[id] ?? 0) + amount;
+  }
+
+  private addReflectCharge(amount: number): void {
+    if (amount <= 0) return;
+    this.reflectCharge += amount;
+    if (!this.typesafeShield && this.reflectCharge >= RARE.reflectCharge.need) {
+      this.reflectCharge -= RARE.reflectCharge.need;
+      this.typesafeShield = true;
+      this.reflectShieldActive = true;
+      this.addRareTrigger('reflect_charge');
+      this.lastDamageAt = this.run.time;
+      this.fx.burst(this.playerX, this.playerY, PALETTE.cyan, 18, 240, 0.5, 0.8);
+      this.fx.text(this.playerX, this.playerY - 42, 'REFLECT SHIELD', '#00ffff', 14);
+    } else if (this.reflectCharge > RARE.reflectCharge.need) {
+      this.reflectCharge = RARE.reflectCharge.need;
+    }
+    hud.shieldCharge = this.reflectCharge;
   }
 
   private focusWindow(): number {
@@ -1954,7 +1994,7 @@ export class GameScene extends Phaser.Scene {
     this.focusUntil = Math.max(this.focusUntil, now + FOCUS.markTime);
   }
 
-  private transferFocus(from: Enemy, stacks?: number): void {
+  private transferFocus(from: Enemy, stacks?: number, viaRare = false): void {
     let best: Enemy | null = null;
     let bestDistance = RARE.focusTransfer.range * RARE.focusTransfer.range;
     for (const enemy of this.enemies) {
@@ -1975,6 +2015,10 @@ export class GameScene extends Phaser.Scene {
     );
     this.focusHitAt = this.run.time;
     this.focusUntil = this.run.time + FOCUS.markTime;
+    if (viaRare) {
+      this.addRareTrigger('focus_transfer');
+      this.addRareContribution('focus_transfer', this.focusStacks);
+    }
     this.fx.text(best.x, best.y - best.radius - 14, 'FOCUS RELAY', '#ffe066', 14);
   }
 
@@ -2055,6 +2099,7 @@ export class GameScene extends Phaser.Scene {
       if (this.hasRare('gc_vulnerable') && !e.dead) {
         e.vulnerableUntil = this.run.time + RARE.gcVulnerable.duration;
         e.vulnerableMult = RARE.gcVulnerable.mult;
+        this.addRareTrigger('gc_vulnerable');
       }
     }
     this.fx.burst(this.playerX, this.playerY, PALETTE.purple, 24, 320, 0.6, 0.9);
@@ -2077,6 +2122,7 @@ export class GameScene extends Phaser.Scene {
 
   private breakShield(): void {
     this.typesafeShield = false;
+    this.reflectShieldActive = false;
     this.lastDamageAt = this.run.time;
     this.fx.burst(this.playerX, this.playerY, PALETTE.white, 20, 260, 0.55, 0.9);
     this.fx.text(this.playerX, this.playerY - 34, 'TYPE SAFE', '#cdd6f4', 16);
@@ -2228,21 +2274,30 @@ export class GameScene extends Phaser.Scene {
     return fallback.length > 0 ? this.rng.pick(fallback) : 'syntax';
   }
 
-  private updateThemes(): void {
-    const next = themeAt(this.run.time);
-    const key = next ? `${next.index}:${next.startedAt.toFixed(1)}` : '';
+  private updateThemes(dt: number): void {
+    const bossFight = this.entrance !== null || this.activeBoss !== null;
+    advanceThemeClock(this.themeClock, dt, bossFight);
+    const next = themeForClock(this.themeClock);
+    const key = next
+      ? next.index < 0
+        ? 'recovery'
+        : `${next.index}:${next.startedAt.toFixed(1)}`
+      : '';
     if (key !== this.themeKey) {
       this.themeKey = key;
       this.activeTheme = next;
       if (next) {
         bus.emit(EV.banner, {
           text: next.def.label,
-          sub: `${next.def.name} · ${Math.ceil(next.until - this.run.time)}s`,
+          sub: `${next.def.name} · ${Math.ceil(next.until - this.themeClock.elapsed)}s`,
           ms: 1500,
           color: `#${next.def.color.toString(16).padStart(6, '0')}`,
           emphasis: true,
         });
         bus.emit('sfx', 'levelup');
+        if (next.def.id === 'breather') {
+          this.calmHazards(Math.min(COMBAT.hazardCalm, next.until - this.themeClock.elapsed));
+        }
       }
     }
     hud.theme = next
@@ -2250,9 +2305,26 @@ export class GameScene extends Phaser.Scene {
           label: next.def.label,
           name: next.def.name,
           color: next.def.color,
-          timeLeft: Math.max(0, next.until - this.run.time),
+          timeLeft: Math.max(0, next.until - this.themeClock.elapsed),
         }
       : null;
+  }
+
+  private calmHazards(seconds: number): void {
+    if (seconds <= 0) return;
+    const time = this.run.time;
+    for (const enemy of this.enemies) {
+      if (enemy.dead) continue;
+      if (enemy.type !== 'thrower' && enemy.type !== 'breakpoint' && enemy.type !== 'deadlock') {
+        continue;
+      }
+      enemy.castAt = Math.max(enemy.castAt, time + seconds);
+    }
+    for (const projectile of this.projectiles) {
+      if (projectile.dead || !projectile.hostile) continue;
+      projectile.dead = true;
+      this.fx.burst(projectile.x, projectile.y, projectile.color, 3, 90, 0.3, 0.4);
+    }
   }
 
   private updateEnemyAuras(): void {
@@ -2414,10 +2486,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private touchPlayer(e: Enemy): void {
-    if (this.invulnUntil > this.run.time) return;
     const buff = (e.empoweredUntil ?? 0) > this.run.time ? DAEMON.damage : 1;
     const damage = Math.max(1, e.damage * buff - this.run.stats.armor);
-    this.hurtPlayer(damage, ENEMY_DEFS[e.type].name);
+    if (!this.hurtPlayer(damage, ENEMY_DEFS[e.type].name)) return;
     const dx = this.playerX - e.x;
     const dy = this.playerY - e.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -2428,18 +2499,25 @@ export class GameScene extends Phaser.Scene {
     e.knockY -= (dy / d) * 120;
   }
 
-  private hurtPlayer(damage: number, source = 'Hazard'): void {
-    if (this.run.over) return;
-    if (this.typesafeShield) {
+  private hurtPlayer(damage: number, source = 'Hazard'): boolean {
+    if (this.run.over) return false;
+    const hit = resolveDirectHit(
+      this.run.time,
+      { invulnUntil: this.invulnUntil, shield: this.typesafeShield },
+      PLAYER.invulnTime,
+    );
+    if (!hit.applies && !hit.shieldBroke) return false;
+    this.invulnUntil = hit.invulnUntil;
+    if (hit.shieldBroke) {
+      const blocked = Math.max(1, damage * this.eventDamageTakenMult());
+      if (this.reflectShieldActive) this.addRareContribution('reflect_charge', blocked);
       this.run.summary.shieldsBlocked += 1;
       this.breakShield();
-      this.invulnUntil = this.run.time + PLAYER.invulnTime;
-      return;
+      return true;
     }
     const incoming = Math.max(1, damage * this.eventDamageTakenMult());
     this.run.hp -= incoming;
     this.lastDamageAt = this.run.time;
-    this.invulnUntil = this.run.time + PLAYER.invulnTime;
     hud.damageFlash = 1;
     this.cameras.main.shake(160, 0.006);
     this.fx.text(this.playerX, this.playerY - 34, 'ERROR', '#ff0040', 16);
@@ -2451,6 +2529,7 @@ export class GameScene extends Phaser.Scene {
     } else {
       bus.emit(EV.banner, { text: `-${Math.round(incoming)} HP`, sub: 'segmentation fault avoided', ms: 620 });
     }
+    return true;
   }
 
   private endRun(): void {
@@ -2487,6 +2566,7 @@ export class GameScene extends Phaser.Scene {
     this.awaitingEndless = false;
     this.run.endless = true;
     hud.victory = false;
+    hud.endless = true;
     this.nextBossAt = Math.max(this.nextBossAt, this.run.time + SPAWN.bossEvery);
     bus.emit(EV.banner, { text: 'ENDLESS MODE', sub: 'the stack keeps growing', ms: 1600 });
     bus.emit('sfx', 'levelup');
@@ -3445,9 +3525,10 @@ export class GameScene extends Phaser.Scene {
     radius: number,
     damage: number,
     source?: DamageSource,
-  ): number {
+  ): { hits: number; damage: number } {
     const list = this.grid.query(x, y, radius, this.scratch2);
     let hits = 0;
+    let dealt = 0;
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (e.dead) continue;
@@ -3458,7 +3539,7 @@ export class GameScene extends Phaser.Scene {
       const falloff = Phaser.Math.Clamp(1 - dist / (radius + e.radius), 0.45, 1);
       const hitX = e.x + (x - e.x) * 0.85;
       const hitY = e.y + (y - e.y) * 0.85;
-      this.damageEnemy(
+      dealt += this.damageEnemy(
         e,
         damage * falloff,
         false,
@@ -3471,11 +3552,11 @@ export class GameScene extends Phaser.Scene {
       );
       hits++;
     }
-    return hits;
+    return { hits, damage: dealt };
   }
 
   private explode(p: Projectile): void {
-    const hits = this.damageBlast(p.x, p.y, p.blast, p.damage, 'bomb');
+    const blast = this.damageBlast(p.x, p.y, p.blast, p.damage, 'bomb');
     this.fx.burst(p.x, p.y, PALETTE.orange, 18, 300, 0.55, 0.9);
     this.beams.push({
       kind: 'cone',
@@ -3489,7 +3570,7 @@ export class GameScene extends Phaser.Scene {
       life: 0.22,
       maxLife: 0.22,
     });
-    if (hits > 0) bus.emit('sfx', 'explode');
+    if (blast.hits > 0) bus.emit('sfx', 'explode');
     if (this.run.evolutions.bomb === 'bomb_burn') {
       this.addBurnPatch(p.x, p.y, p.blast, p.damage);
     } else if (this.run.evolutions.bomb === 'bomb_chain') {
@@ -3511,7 +3592,30 @@ export class GameScene extends Phaser.Scene {
       fxAt: now,
       detonate: detonate ? damage * RARE.burnDetonate.blastScale : 0,
     });
-    if (this.burnPatches.length > 12) this.burnPatches.shift();
+    for (const evicted of evictOverflowBurnPatches(this.burnPatches, BURN_PATCH_LIMIT)) {
+      this.settleBurnPatch(evicted);
+    }
+  }
+
+  private settleBurnPatch(patch: BurnPatch): void {
+    if (patch.detonate <= 0) return;
+    const blast = this.damageBlast(patch.x, patch.y, patch.radius, patch.detonate, 'bomb');
+    this.beams.push({
+      kind: 'ring',
+      x: patch.x,
+      y: patch.y,
+      angle: 0,
+      length: patch.radius,
+      width: 5,
+      spread: 0,
+      color: PALETTE.orange,
+      life: 0.28,
+      maxLife: 0.28,
+      grow: 0.2,
+    });
+    if (blast.hits > 0) bus.emit('sfx', 'explode');
+    this.addRareTrigger('burn_detonate');
+    this.addRareContribution('burn_detonate', blast.damage);
   }
 
   private updateBurn(): void {
@@ -3520,23 +3624,7 @@ export class GameScene extends Phaser.Scene {
       if (this.run.time >= patch.until) {
         const last = this.burnPatches.pop()!;
         if (i < this.burnPatches.length) this.burnPatches[i] = last;
-        if (patch.detonate > 0) {
-          const hits = this.damageBlast(patch.x, patch.y, patch.radius, patch.detonate, 'bomb');
-          this.beams.push({
-            kind: 'ring',
-            x: patch.x,
-            y: patch.y,
-            angle: 0,
-            length: patch.radius,
-            width: 5,
-            spread: 0,
-            color: PALETTE.orange,
-            life: 0.28,
-            maxLife: 0.28,
-            grow: 0.2,
-          });
-          if (hits > 0) bus.emit('sfx', 'explode');
-        }
+        this.settleBurnPatch(patch);
         continue;
       }
       while (this.run.time >= patch.nextTick) {
@@ -3592,7 +3680,7 @@ export class GameScene extends Phaser.Scene {
       if (this.run.time < blast.at) continue;
       const last = this.chainBlasts.pop()!;
       if (i < this.chainBlasts.length) this.chainBlasts[i] = last;
-      const hits = this.damageBlast(blast.x, blast.y, blast.radius, blast.damage, 'bomb');
+      const result = this.damageBlast(blast.x, blast.y, blast.radius, blast.damage, 'bomb');
       this.fx.burst(blast.x, blast.y, PALETTE.yellow, 12, 240, 0.45, 0.75);
       this.beams.push({
         kind: 'ring',
@@ -3607,7 +3695,7 @@ export class GameScene extends Phaser.Scene {
         maxLife: 0.22,
         grow: 0.12,
       });
-      if (hits > 0) bus.emit('sfx', 'explode');
+      if (result.hits > 0) bus.emit('sfx', 'explode');
       this.scheduleChain(blast.x, blast.y, blast.radius, blast.damage, blast.depth);
     }
   }
@@ -3763,11 +3851,12 @@ export class GameScene extends Phaser.Scene {
       const e = this.enemies[i];
       if (e.dead || e.boss) continue;
       wiped += 1;
+      this.creditKillDamage(e, 'item');
       this.killEnemy(e);
     }
     const boss = this.activeBoss;
     if (boss && !boss.dead) {
-      this.damageEnemy(boss, boss.maxHp * ITEM.empBossPct, true);
+      this.damageEnemy(boss, boss.maxHp * ITEM.empBossPct, true, 0, 0, true, 'item');
     }
     this.cameras.main.shake(420, 0.016);
     hud.damageFlash = 1;
@@ -3877,6 +3966,16 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private creditKillDamage(e: Enemy, source: DamageSource): void {
+    const effective = Math.max(0, e.hp);
+    if (effective <= 0) return;
+    this.run.summary.damage[source] = (this.run.summary.damage[source] ?? 0) + effective;
+    if (e.boss) {
+      this.run.summary.bossDamage[source] = (this.run.summary.bossDamage[source] ?? 0) + effective;
+    }
+    e.lastDamageSource = source;
+  }
+
   private damageEnemy(
     e: Enemy,
     amount: number,
@@ -3887,8 +3986,8 @@ export class GameScene extends Phaser.Scene {
     source?: DamageSource,
     hitX?: number,
     hitY?: number,
-  ): void {
-    if (e.dead) return;
+  ): number {
+    if (e.dead) return 0;
     const now = this.run.time;
     const crit = this.rng.chance(0.1);
     let dmg = amount * (crit ? 2 : 1);
@@ -3908,7 +4007,9 @@ export class GameScene extends Phaser.Scene {
       }
       e.lastWeapon = weaponSource;
     }
-    if ((e.vulnerableUntil ?? 0) > now) dmg *= e.vulnerableMult ?? 1;
+    const vulnerable = (e.vulnerableUntil ?? 0) > now;
+    const vulnerability = e.vulnerableMult ?? 1;
+    if (vulnerable) dmg *= vulnerability;
     if (e.type === 'boss2') {
       const weak = this.bossWeakActive(e) && this.hitsWeakPoint(e, hitX ?? e.x, hitY ?? e.y);
       dmg *= weak ? BOSS2.weakMult : BOSS2.armorScale;
@@ -3927,6 +4028,16 @@ export class GameScene extends Phaser.Scene {
       if (parallelMult > 1) {
         this.run.summary.parallelBonus += Math.max(0, effective - effective / parallelMult);
       }
+      if (vulnerable && vulnerability > 1) {
+        this.addRareContribution('gc_vulnerable', Math.max(0, effective - effective / vulnerability));
+      }
+      if (e.boss && source === 'reflect' && this.hasRare('reflect_charge')) {
+        const charge = reflectBossHitCharge(now, this.lastBossReflectChargeAt);
+        if (charge > 0) {
+          this.lastBossReflectChargeAt = now;
+          this.addReflectCharge(charge);
+        }
+      }
       e.lastDamageSource = source;
       this.registerFocusHit(e);
     }
@@ -3940,10 +4051,11 @@ export class GameScene extends Phaser.Scene {
     }
     if (e.hp <= 0) {
       this.killEnemy(e, dropLoot);
-      return;
+      return effective;
     }
     if (showText || crit) this.fx.damageText(e.x, e.y - e.radius - 6, dmg, crit);
     this.fx.sparks(e.x, e.y, e.color, crit ? 4 : 2);
+    return effective;
   }
 
   private killEnemy(e: Enemy, dropLoot = true): void {
@@ -3955,28 +4067,19 @@ export class GameScene extends Phaser.Scene {
         this.run.evolutions.ray === 'ray_lock' && this.focusStacks > 0
           ? Math.max(1, Math.floor(this.focusStacks * RAY_LOCK.carry))
           : 0;
-      if (full && this.hasRare('focus_transfer')) {
+      const viaRare = full && this.hasRare('focus_transfer');
+      if (viaRare) {
         carry = Math.max(carry, Math.floor(this.focusMaxStacks() * RARE.focusTransfer.ratio));
       }
       this.clearFocus();
-      if (carry > 0) this.transferFocus(e, carry);
+      if (carry > 0) this.transferFocus(e, carry, viaRare);
     }
     if (
       this.hasRare('reflect_charge') &&
       e.lastDamageSource === 'reflect' &&
-      !e.boss &&
-      !e.summoned
+      !e.boss
     ) {
-      this.reflectCharge += RARE.reflectCharge.perKill;
-      if (!this.typesafeShield && this.reflectCharge >= RARE.reflectCharge.need) {
-        this.reflectCharge -= RARE.reflectCharge.need;
-        this.typesafeShield = true;
-        this.fx.burst(this.playerX, this.playerY, PALETTE.cyan, 18, 240, 0.5, 0.8);
-        this.fx.text(this.playerX, this.playerY - 42, 'REFLECT SHIELD', '#00ffff', 14);
-      } else if (this.reflectCharge > RARE.reflectCharge.need) {
-        this.reflectCharge = RARE.reflectCharge.need;
-      }
-      hud.shieldCharge = this.reflectCharge;
+      this.addReflectCharge(reflectKillCharge(e.summoned));
     }
     if (e.challenge && this.activeCommit && !this.activeCommit.done) {
       this.activeCommit.kills += 1;
@@ -3997,6 +4100,9 @@ export class GameScene extends Phaser.Scene {
       hud.boss = null;
       this.run.bossKills += 1;
       hud.bossKills = this.run.bossKills;
+      beginThemeRecovery(this.themeClock, COMBAT.recovery);
+      this.nextBossAt = Math.max(this.nextBossAt, this.run.time + COMBAT.recovery);
+      this.calmHazards(COMBAT.hazardCalm);
       this.cameras.main.shake(500, 0.012);
       bus.emit(EV.banner, { text: 'CORE DUMPED', sub: `${def.name} terminated`, ms: 1600 });
       this.pendingRewards = rollBossRewards(this.run, this.rng, this.pendingEvolutions);

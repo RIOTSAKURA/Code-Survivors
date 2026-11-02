@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
-import { DPR, MONO_FONT, PALETTE } from '../config';
+import { DPR, MONO_FONT, PALETTE, RUN } from '../config';
 import { sfx } from '../core/audio';
 import { applyTextResolution, setupFixedCamera, viewHeight, viewWidth } from '../core/hidpi';
-import { formatTime, writeBest } from '../core/records';
+import { formatTime, writeRecord } from '../core/records';
 import { EV, bus, hud } from '../core/state';
 import type { RunReport } from '../core/state';
 import type { ChoiceCard } from '../systems/progression';
@@ -365,20 +365,20 @@ export class UIScene extends Phaser.Scene {
   }
 
   private buildOverPanel(): void {
-    const bg = this.add.rectangle(0, 0, 900, 560, 0x11111b, 1).setOrigin(0.5);
+    const bg = this.add.rectangle(0, 0, 900, 600, 0x11111b, 1).setOrigin(0.5);
     bg.setStrokeStyle(1, PALETTE.red);
     this.overBg = bg;
-    const chrome = this.add.rectangle(0, -252, 900, 32, 0x181825, 0.98).setOrigin(0.5);
+    const chrome = this.add.rectangle(0, -284, 900, 32, 0x181825, 0.98).setOrigin(0.5);
     chrome.setStrokeStyle(1, 0x313244);
     this.overFile = this.add
-      .text(-420, -252, '~/code-survivors/run/recap.json', {
+      .text(-420, -284, '~/code-survivors/run/recap.json', {
         fontFamily: MONO_FONT,
         fontSize: '12px',
         color: '#7f849c',
       })
       .setOrigin(0, 0.5);
     const badge = this.add
-      .text(420, -252, 'JSON', {
+      .text(420, -284, 'JSON', {
         fontFamily: MONO_FONT,
         fontSize: '11px',
         color: '#1e1e2e',
@@ -387,7 +387,7 @@ export class UIScene extends Phaser.Scene {
       .setOrigin(1, 0.5);
     badge.setPadding(7, 2, 7, 2).setBackgroundColor('#00ffff');
     this.overTitle = this.add
-      .text(0, -204, 'PROCESS TERMINATED', {
+      .text(0, -238, 'PROCESS TERMINATED', {
         fontFamily: MONO_FONT,
         fontSize: '24px',
         color: '#ff0040',
@@ -396,7 +396,7 @@ export class UIScene extends Phaser.Scene {
       .setOrigin(0.5);
     this.jsonBody = this.add.container(0, 0);
     this.overHint = this.add
-      .text(0, 252, '[R] redeploy    [C] copy JSON    [Q] quit to shell', {
+      .text(0, 284, '[R] redeploy    [C] copy JSON    [Q] quit to shell', {
         fontFamily: MONO_FONT,
         fontSize: '13px',
         color: '#ffe066',
@@ -417,16 +417,18 @@ export class UIScene extends Phaser.Scene {
   private renderRecapJson(text: string): void {
     this.jsonBody.removeAll(true);
     const lines = text.split('\n');
+    const dense = lines.length > 35;
+    const fontSize = dense ? '10px' : '11px';
+    const step = dense ? 12 : 13.5;
     const x = -420;
     const contentX = -386;
-    const top = -166;
-    const step = 15;
+    const top = -204;
     lines.forEach((line, index) => {
       const y = top + index * step;
       const number = this.add
         .text(x, y, String(index + 1).padStart(2, '0'), {
           fontFamily: MONO_FONT,
-          fontSize: '10px',
+          fontSize: '9px',
           color: '#45475a',
         })
         .setOrigin(0, 0)
@@ -437,7 +439,7 @@ export class UIScene extends Phaser.Scene {
         const key = this.add
           .text(contentX, y, `${match[1]}"${match[2]}":`, {
             fontFamily: MONO_FONT,
-            fontSize: '12px',
+            fontSize,
             color: '#89b4fa',
           })
           .setOrigin(0, 0)
@@ -451,7 +453,7 @@ export class UIScene extends Phaser.Scene {
         const value = this.add
           .text(contentX + key.width + 4, y, match[3], {
             fontFamily: MONO_FONT,
-            fontSize: '12px',
+            fontSize,
             color: valueColor,
           })
           .setOrigin(0, 0)
@@ -464,7 +466,7 @@ export class UIScene extends Phaser.Scene {
       const content = this.add
         .text(contentX, y, line, {
           fontFamily: MONO_FONT,
-          fontSize: '12px',
+          fontSize,
           color,
         })
         .setOrigin(0, 0)
@@ -649,7 +651,27 @@ export class UIScene extends Phaser.Scene {
 
   private quitToMenu(): void {
     if (!this.overVisible && hud.time > 0) {
-      writeBest({ time: hud.time, kills: hud.kills, level: hud.level });
+      const build = [
+        ...hud.weapons
+          .filter((entry) => entry.level > 0)
+          .map(
+            (entry) =>
+              `${entry.symbol}L${entry.level}${entry.evolution ? `/${entry.evolution}` : ''}`,
+          ),
+        ...hud.passives
+          .filter((entry) => entry.level > 0)
+          .map((entry) => `${entry.symbol}L${entry.level}`),
+      ].join(' ');
+      writeRecord({
+        time: hud.time,
+        kills: hud.kills,
+        level: hud.level,
+        mode: hud.endless ? 'endless' : 'standard',
+        result: hud.victory ? 'clear' : 'defeat',
+        slots: hud.weaponSlots,
+        rules: RUN.rulesVersion,
+        build,
+      });
     }
     this.hideOverlay();
     this.scene.stop('Codex');
@@ -709,7 +731,16 @@ export class UIScene extends Phaser.Scene {
   }
 
   private showRunReport(payload: OverPayload, victory: boolean): void {
-    const isRecord = writeBest({ time: payload.time, kills: payload.kills, level: payload.level });
+    const isRecord = writeRecord({
+      time: payload.time,
+      kills: payload.kills,
+      level: payload.level,
+      mode: payload.mode,
+      result: victory ? 'clear' : 'defeat',
+      slots: payload.weaponSlots,
+      rules: RUN.rulesVersion,
+      build: payload.build,
+    });
     this.report = payload;
     (window as unknown as { __report?: RunReport }).__report = payload;
     this.overVisible = true;
@@ -718,11 +749,18 @@ export class UIScene extends Phaser.Scene {
     this.bannerText.setAlpha(0);
     this.bannerSub.setAlpha(0);
     this.overTitle.setText(
-      victory ? 'STACK SHIPPED' : isRecord ? 'NEW RECORD' : 'PROCESS TERMINATED',
+      victory
+        ? isRecord
+          ? 'NEW FASTEST CLEAR'
+          : 'STACK SHIPPED'
+        : isRecord
+          ? 'NEW RECORD'
+          : 'PROCESS TERMINATED',
     );
     this.overTitle.setColor(victory || isRecord ? '#00ff41' : '#ff0040');
+    const displayJson = recapJsonText(payload, 110);
+    this.renderRecapJson(displayJson);
     const json = recapJsonText(payload);
-    this.renderRecapJson(json);
     (window as unknown as { __reportJson?: string }).__reportJson = json;
     this.overBg.setStrokeStyle(1, victory || isRecord ? PALETTE.green : PALETTE.red);
     this.overHint.setText(
@@ -838,7 +876,7 @@ export class UIScene extends Phaser.Scene {
     if (hud.cache) passiveParts.push(`>> chain ${hud.cache.stacks}/${hud.cache.max}`);
     if (hud.gc) passiveParts.push(`{} ${hud.gc.charge}/${hud.gc.need}`);
     if (hud.shield) passiveParts.push('T shield');
-    if (hud.shieldCharge > 0) passiveParts.push(`() ${hud.shieldCharge}/100`);
+    if (hud.shieldCharge > 0) passiveParts.push(`() ${Math.round(hud.shieldCharge)}/100`);
     const passive = passiveParts.join('   ');
     if (passive !== this.cachedPassive) {
       this.cachedPassive = passive;
@@ -949,7 +987,7 @@ export class UIScene extends Phaser.Scene {
     this.panel.setPosition(0, 0);
 
     this.overPanel.setPosition(w / 2, h / 2);
-    this.overPanel.setScale(Math.min(1, (w - 24) / 920));
+    this.overPanel.setScale(Math.min(1, (w - 24) / 920, (h - 24) / 620));
     this.pausePanel.setPosition(w / 2, h / 2);
     this.confirmPanel.setPosition(w / 2, h / 2);
     this.bannerText.setPosition(w / 2, h * 0.2);

@@ -129,15 +129,16 @@ scripts/smoke.mjs         真实浏览器端到端冒烟测试（playwright-core
 ## 测试与验证
 
 ```bash
-npm test           # 60 条纯逻辑单测：XP 曲线、升级抽取/生效、掉落吸附、图鉴数据完整性、Boss 召唤池等
+npm test           # 纯逻辑单测：XP 曲线、升级抽取/生效、掉落吸附、图鉴数据完整性、Boss 召唤池等
 npm run typecheck  # TypeScript 严格模式
 npm run build      # 生成 dist/
 npm run smoke      # 用本机 Chrome headless 跑完整游戏并断言（需先 npm run build）
+npm run smoke:ci   # CI 精简档：保留启动/战斗/结算/Boss/记录等核心链路
 ```
 
 `npm run smoke` 会真实启动游戏并检查：启动 → **图鉴翻页与返回** → 开局选武器 → 击杀/升级/构筑成长 → 暂停时钟冻结 → 视口缩放 → 帧率 → 掉落规则（原地留存/移动可拾取/超时消失）→ 死亡结算与记录持久化 → Boss 过场静帧、清场、召唤小怪、无掉落与二阶段弹幕，同时断言浏览器控制台零报错，并把截图写入 `screenshots/`。
 
-本机烟测默认要求普通视口和 HiDPI 都达到 30 FPS。GitHub 共享 runner 使用 `SMOKE_PERFORMANCE=report`：记录帧率并检查动画仍在推进，但不将虚拟机帧率当作玩家设备的性能验收；其他功能断言仍然有效。CI 的总测试预算为 15 分钟，失败时可在 `browser-diagnostics` 构建产物中查看日志和截图。可通过 `SMOKE_BROWSER_PATH` 指定已安装的 Chrome / Chromium 可执行文件。
+本机烟测默认要求普通视口和 HiDPI 都达到 30 FPS。GitHub 共享 runner 使用 `smoke:ci` 精简档和 `SMOKE_PERFORMANCE=report`：记录帧率并检查动画仍在推进，但不将虚拟机帧率当作玩家设备的性能验收；启动、战斗、结算、Boss、记录等核心断言仍然有效。CI 的总测试预算为 7 分钟，失败时可在 `browser-diagnostics` 构建产物中查看日志和截图。可通过 `SMOKE_BROWSER_PATH` 指定已安装的 Chrome / Chromium 可执行文件。
 
 中文字体烟测将实际渲染结果与打包的字体文件逐像素比较，不要求它与操作系统字体有固定差异。Boss 场景使用固定地图和较小视口，玩家原地迎战，并按模拟时间观察战斗。巡逻转向和拾取测量也按模拟时间推进，避免低帧率下移动距离不足。
 

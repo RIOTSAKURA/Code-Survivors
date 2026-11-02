@@ -46,6 +46,61 @@ export const COMBAT_THEMES: CombatThemeDef[] = COMBAT.themes.map((theme) => ({
   color: COLORS[theme.id as CombatThemeId],
 }));
 
+const BREATHER_THEME =
+  COMBAT_THEMES.find((theme) => theme.id === 'breather') ??
+  COMBAT_THEMES[COMBAT_THEMES.length - 1];
+
+export const RECOVERY_THEME: CombatThemeDef = {
+  ...BREATHER_THEME,
+  label: 'RECOVERY',
+  name: 'post-boss window',
+  spawnRate: Math.min(BREATHER_THEME.spawnRate, 0.55),
+  weights: {
+    syntax: 1.4,
+    nullptr: 0.5,
+    memleak: 0.35,
+    stack: 0.3,
+    race: 0.25,
+  },
+};
+
+export interface ThemeClock {
+  elapsed: number;
+  recoveryLeft: number;
+  suspended: boolean;
+}
+
+export function createThemeClock(): ThemeClock {
+  return { elapsed: 0, recoveryLeft: 0, suspended: false };
+}
+
+export function advanceThemeClock(clock: ThemeClock, dt: number, bossFight: boolean): void {
+  clock.suspended = bossFight;
+  if (bossFight) return;
+  if (clock.recoveryLeft > 0) {
+    clock.recoveryLeft = Math.max(0, clock.recoveryLeft - dt);
+    return;
+  }
+  clock.elapsed += dt;
+}
+
+export function beginThemeRecovery(clock: ThemeClock, seconds: number): void {
+  clock.recoveryLeft = Math.max(clock.recoveryLeft, seconds);
+}
+
+export function themeForClock(clock: ThemeClock): ActiveTheme | null {
+  if (clock.suspended) return null;
+  if (clock.recoveryLeft > 0) {
+    return {
+      def: RECOVERY_THEME,
+      index: -1,
+      startedAt: clock.elapsed,
+      until: clock.elapsed + clock.recoveryLeft,
+    };
+  }
+  return themeAt(clock.elapsed);
+}
+
 export function themeCycleLength(): number {
   return COMBAT_THEMES.reduce((sum, theme) => sum + theme.duration, 0);
 }

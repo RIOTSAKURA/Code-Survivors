@@ -1,7 +1,7 @@
 {
   "name": "code-survivors",
   "private": true,
-  "version": "1.11.0",
+  "version": "1.11.1",
   "type": "module",
   "main": "electron/main.cjs",
   "description": "A code-themed Vampire Survivors style auto-shooter built with Phaser 3",
@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
+    "smoke:ci": "node scripts/smoke.mjs --ci",
     "font:subset": "node scripts/subset-cjk.mjs",
     "icon:build": "node scripts/build-icon.mjs",
     "desktop": "npm run build && electron .",

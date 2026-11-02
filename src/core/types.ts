@@ -54,6 +54,7 @@ export type DamageSource =
   | 'reflect'
   | 'terrain'
   | 'event'
+  | 'item'
   | 'other';
 
 export interface Stats {
@@ -85,9 +86,13 @@ export interface RunSummary {
   bossDamage: Partial<Record<DamageSource, number>>;
   overkill: number;
   cacheActiveTime: number;
+  cacheOwnedTime: number;
+  cacheStackTime: number;
   parallelBonus: number;
   gcSweeps: number;
   shieldsBlocked: number;
+  rareTriggers: Partial<Record<RareModuleId, number>>;
+  rareContribution: Partial<Record<RareModuleId, number>>;
   events: EventTally;
   lastHit: LastHit | null;
 }

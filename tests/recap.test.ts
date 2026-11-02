@@ -3,6 +3,7 @@ import { createRun } from '../src/core/state';
 import {
   buildRecapDocument,
   buildRunReport,
+  damageSourceLabel,
   formatDamage,
   recapJsonText,
   reportText,
@@ -14,6 +15,8 @@ describe('run recap', () => {
     expect(formatDamage(999)).toBe('999');
     expect(formatDamage(1234)).toBe('1.2k');
     expect(formatDamage(2500000)).toBe('2.5m');
+    expect(damageSourceLabel('terrain')).toBe('zone');
+    expect(damageSourceLabel('item')).toBe('item');
   });
 
   it('records the complete build including evolution branches and rare modules', () => {
@@ -31,6 +34,7 @@ describe('run recap', () => {
     expect(report.loadout.weapons).toContain(';L8/B');
     expect(report.loadout.rare).toEqual(['焦点转移']);
     expect(report.weaponSlots).toBe(4);
+    expect(report.mode).toBe('standard');
     expect(report.victory).toBe(true);
   });
 
@@ -44,10 +48,14 @@ describe('run recap', () => {
     run.summary.damage.bomb = 800;
     run.summary.bossDamage.dart = 4200;
     run.summary.cacheActiveTime = 18.25;
+    run.summary.cacheOwnedTime = 36.5;
+    run.summary.cacheStackTime = 45.625;
     run.summary.parallelBonus = 1200;
     run.summary.gcSweeps = 7;
     run.summary.shieldsBlocked = 3;
     run.summary.overkill = 2100;
+    run.summary.rareTriggers = { reflect_charge: 2, burn_detonate: 1 };
+    run.summary.rareContribution = { reflect_charge: 34, burn_detonate: 1200 };
     run.summary.events = { accepted: 4, completed: 3, failed: 1, expired: 1 };
     run.summary.lastHit = { source: 'Deadlock link', amount: 14, at: 412 };
     const doc = buildRecapDocument(buildRunReport(run, false));
@@ -59,11 +67,16 @@ describe('run recap', () => {
     expect(doc.damage.boss[';']).toBe('4.2k');
     expect(doc.damage.overkill).toBe('2.1k');
     expect(doc.defense.cache).toBe(18.3);
+    expect(doc.defense.cache_uptime).toBe(50);
+    expect(doc.defense.cache_avg_stacks).toBe(2.5);
     expect(doc.defense.parallel).toBe('1.2k');
     expect(doc.defense.gc).toBe(7);
     expect(doc.defense.shield).toBe(3);
+    expect(doc.modules.reflect_charge).toEqual({ triggers: 2, value: '34' });
+    expect(doc.modules.burn_detonate).toEqual({ triggers: 1, value: '1.2k' });
     expect(doc.events).toEqual({ accepted: 4, completed: 3, failed: 1, expired: 1 });
     expect(doc.last_hit).toEqual({ source: 'Deadlock link', damage: 14, at: '06:52' });
+
   });
 
   it('renders valid JSON for the recap viewer and clipboard', () => {
@@ -78,5 +91,7 @@ describe('run recap', () => {
     expect(parsed.run.kills).toBe(640);
     expect(parsed.damage.by_weapon['()']).toBe('500');
     expect(reportText(report)).toBe(json);
+    const wide = recapJsonText(report, 110);
+    expect(JSON.parse(wide)).toEqual(parsed);
   });
 });

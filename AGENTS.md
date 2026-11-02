@@ -10,11 +10,12 @@ Guidance for agent sessions working in this repository.
 | `npm run build` | `tsc --noEmit` + production build into `dist/` |
 | `npm run typecheck` | strict TypeScript check only |
 | `npm test` | vitest unit tests for the pure logic modules |
-| `npm run smoke` | end-to-end test in real Chrome (needs `npm run build` first) |
+| `npm run smoke` | full end-to-end test in real Chrome (needs `npm run build` first) |
+| `npm run smoke:ci` | reduced CI smoke profile (same browser, core flows only) |
 
 The smoke suite drives a real Chrome instance, so give it a quiet machine: under load the
-simulation advances slower than wall clock and the run stretches (there is an 8 minute watchdog,
-`SMOKE_BUDGET_MS` overrides it).
+simulation advances slower than wall clock and the run stretches (there is an 8 minute watchdog
+for the full profile and 7 minutes for `smoke:ci`; `SMOKE_BUDGET_MS` overrides it).
 
 Always run `npm run typecheck && npm test`. Also run `npm run smoke` for anything touching
 gameplay, rendering, input, balance or the HUD — it drives a real browser through boot, combat

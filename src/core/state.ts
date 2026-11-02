@@ -20,9 +20,13 @@ export function createSummary(): RunSummary {
     bossDamage: {},
     overkill: 0,
     cacheActiveTime: 0,
+    cacheOwnedTime: 0,
+    cacheStackTime: 0,
     parallelBonus: 0,
     gcSweeps: 0,
     shieldsBlocked: 0,
+    rareTriggers: {},
+    rareContribution: {},
     events: { accepted: 0, completed: 0, failed: 0, expired: 0 },
     lastHit: null,
   };
@@ -135,6 +139,7 @@ export interface RunReport {
   loadout: { weapons: string[]; passives: string[]; rare: string[] };
   stats: { damageMult: number; cooldownMult: number; armor: number; speed: number };
   summary: RunSummary;
+  mode: 'standard' | 'endless';
   victory: boolean;
 }
 
@@ -151,6 +156,7 @@ export interface HudState {
   version: number;
   gameOver: boolean;
   victory: boolean;
+  endless: boolean;
   paused: boolean;
   damageFlash: number;
   magnet: number;
@@ -195,6 +201,7 @@ export const hud: HudState = {
   version: 0,
   gameOver: false,
   victory: false,
+  endless: false,
   paused: false,
   damageFlash: 0,
   magnet: 68,
@@ -235,6 +242,7 @@ export function syncHud(run: RunState, xpNeed: number): void {
   hud.time = run.time;
   hud.kills = run.kills;
   hud.gameOver = run.over;
+  hud.endless = run.endless;
   hud.magnet = run.stats.pickupRadius;
 }
 

@@ -20,6 +20,7 @@ export function damageSourceLabel(source: DamageSource): string {
   if (source === 'reflect') return '()<';
   if (source === 'terrain') return 'zone';
   if (source === 'event') return 'objective';
+  if (source === 'item') return 'item';
   return 'other';
 }
 
@@ -30,6 +31,14 @@ function sourceTable(damage: Partial<Record<DamageSource, number>>): Record<stri
     table[damageSourceLabel(source as DamageSource)] = formatDamage(value ?? 0);
   }
   return table;
+}
+
+function cacheStats(summary: RunState['summary']): { uptime: number; stacks: number } {
+  const uptime =
+    summary.cacheOwnedTime > 0 ? (summary.cacheActiveTime / summary.cacheOwnedTime) * 100 : 0;
+  const stacks =
+    summary.cacheActiveTime > 0 ? summary.cacheStackTime / summary.cacheActiveTime : 0;
+  return { uptime, stacks };
 }
 
 export function loadoutParts(run: RunState): {
@@ -83,6 +92,7 @@ export function buildRunReport(run: RunState, victory: boolean): RunReport {
       speed: Math.round(run.stats.speed),
     },
     summary: run.summary,
+    mode: run.endless ? 'endless' : 'standard',
     victory,
   };
 }
@@ -114,15 +124,28 @@ export interface RecapDocument {
   };
   defense: {
     cache: number;
+    cache_uptime: number;
+    cache_avg_stacks: number;
     parallel: string;
     gc: number;
     shield: number;
   };
+  modules: Record<string, { triggers: number; value: string }>;
   events: { accepted: number; completed: number; failed: number; expired: number };
   last_hit: { source: string; damage: number; at: string } | null;
 }
 
 export function buildRecapDocument(report: RunReport): RecapDocument {
+  const cache = cacheStats(report.summary);
+  const modules: RecapDocument['modules'] = {};
+  for (const module of RARE_MODULES) {
+    const id = module.id as RareModuleId;
+    const triggers = report.summary.rareTriggers[id] ?? 0;
+    const contribution = report.summary.rareContribution[id] ?? 0;
+    const owned = report.loadout.rare.includes(module.name);
+    if (!owned && triggers <= 0 && contribution <= 0) continue;
+    modules[id] = { triggers, value: formatDamage(contribution) };
+  }
   return {
     result: report.victory ? 'SHIPPED' : 'TERMINATED',
     run: {
@@ -150,10 +173,13 @@ export function buildRecapDocument(report: RunReport): RecapDocument {
     },
     defense: {
       cache: Number(report.summary.cacheActiveTime.toFixed(1)),
+      cache_uptime: Number(cache.uptime.toFixed(1)),
+      cache_avg_stacks: Number(cache.stacks.toFixed(1)),
       parallel: formatDamage(report.summary.parallelBonus),
       gc: report.summary.gcSweeps,
       shield: report.summary.shieldsBlocked,
     },
+    modules,
     events: {
       accepted: report.summary.events.accepted,
       completed: report.summary.events.completed,
@@ -211,8 +237,8 @@ function formatJson(value: JsonValue, indent: number, maxWidth: number): string[
   return lines;
 }
 
-export function recapJsonText(report: RunReport): string {
-  return formatJson(buildRecapDocument(report) as unknown as JsonValue, 0, 96).join('\n');
+export function recapJsonText(report: RunReport, maxWidth = 96): string {
+  return formatJson(buildRecapDocument(report) as unknown as JsonValue, 0, maxWidth).join('\n');
 }
 
 export function reportText(report: RunReport): string {
