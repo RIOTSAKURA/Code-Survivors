@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { DPR, MONO_FONT, PALETTE, RUN } from '../config';
+import { MONO_FONT, PALETTE, RUN } from '../config';
 import { sfx } from '../core/audio';
 import { applyTextResolution, setupFixedCamera, viewHeight, viewWidth } from '../core/hidpi';
 import { formatTime, writeRecord } from '../core/records';
@@ -7,6 +7,10 @@ import { EV, bus, hud } from '../core/state';
 import type { RunReport } from '../core/state';
 import type { ChoiceCard } from '../systems/progression';
 import { recapJsonText, reportText } from '../systems/recap';
+import { CARD_GAP, CARD_H, CARD_W, CardView } from './ui/CardView';
+import { PauseView } from './ui/PauseView';
+import { RecapView } from './ui/RecapView';
+import { hex } from './color';
 
 interface LevelPayload {
   cards: ChoiceCard[];
@@ -26,134 +30,7 @@ interface BannerPayload {
   emphasis?: boolean;
 }
 
-const CARD_W = 640;
-const CARD_H = 92;
-const CARD_GAP = 12;
 const PANEL_FOOTER = 'press [1] [2] [3] or click a suggestion · build the strongest module set';
-
-function hex(color: number): string {
-  return `#${color.toString(16).padStart(6, '0')}`;
-}
-
-class CardView {
-  readonly container: Phaser.GameObjects.Container;
-  private readonly bg: Phaser.GameObjects.Rectangle;
-  private readonly accent: Phaser.GameObjects.Rectangle;
-  private readonly symbol: Phaser.GameObjects.Text;
-  private readonly name: Phaser.GameObjects.Text;
-  private readonly level: Phaser.GameObjects.Text;
-  private readonly desc: Phaser.GameObjects.Text;
-  private readonly synergy: Phaser.GameObjects.Text;
-  private readonly chip: Phaser.GameObjects.Text;
-  private readonly hint: Phaser.GameObjects.Text;
-  readonly index: number;
-
-  constructor(scene: Phaser.Scene, index: number, onPick: (index: number) => void) {
-    this.index = index;
-    const bg = scene.add.rectangle(0, 0, CARD_W, CARD_H, 0x181825, 0.96).setOrigin(0);
-    bg.setStrokeStyle(1, 0x45475a);
-    const accent = scene.add.rectangle(0, 0, 4, CARD_H, PALETTE.green).setOrigin(0);
-    const symbol = scene.add
-      .text(46, CARD_H / 2, '', { fontFamily: MONO_FONT, fontSize: '24px', color: '#ffffff', fontStyle: 'bold' })
-      .setOrigin(0.5);
-    const name = scene.add
-      .text(88, 26, '', { fontFamily: MONO_FONT, fontSize: '19px', color: '#cdd6f4', fontStyle: 'bold' })
-      .setOrigin(0, 0.5);
-    const level = scene.add
-      .text(0, 26, '', { fontFamily: MONO_FONT, fontSize: '14px', color: '#7f849c' })
-      .setOrigin(0, 0.5);
-    const desc = scene.add
-      .text(88, 60, '', { fontFamily: MONO_FONT, fontSize: '14px', color: '#a6adc8' })
-      .setOrigin(0, 0.5);
-    const synergy = scene.add
-      .text(88, 74, '', { fontFamily: MONO_FONT, fontSize: '11px', color: '#ffe066' })
-      .setOrigin(0, 0.5);
-    const chip = scene.add
-      .text(CARD_W - 66, 26, '', { fontFamily: MONO_FONT, fontSize: '12px', color: '#1e1e2e', fontStyle: 'bold' })
-      .setOrigin(0.5);
-    chip.setPadding(6, 3, 6, 3);
-    const hint = scene.add
-      .text(CARD_W - 22, CARD_H / 2, `[${index + 1}]`, {
-        fontFamily: MONO_FONT,
-        fontSize: '18px',
-        color: '#7f849c',
-      })
-      .setOrigin(1, 0.5);
-
-    for (const t of [symbol, name, level, desc, synergy, chip, hint]) t.setResolution(DPR);
-    this.container = scene.add.container(0, 0, [bg, accent, symbol, name, level, desc, synergy, chip, hint]);
-    this.container.setSize(CARD_W, CARD_H);
-    this.container.setInteractive(
-      new Phaser.Geom.Rectangle(CARD_W / 2, CARD_H / 2, CARD_W, CARD_H),
-      Phaser.Geom.Rectangle.Contains,
-    );
-    this.container.on('pointerover', () => {
-      bg.setFillStyle(0x232338, 0.98);
-      bg.setStrokeStyle(1, 0x89b4fa);
-    });
-    this.container.on('pointerout', () => {
-      bg.setFillStyle(0x181825, 0.96);
-      bg.setStrokeStyle(1, 0x45475a);
-    });
-    this.container.on('pointerdown', () => onPick(index));
-
-    this.bg = bg;
-    this.accent = accent;
-    this.symbol = symbol;
-    this.name = name;
-    this.level = level;
-    this.desc = desc;
-    this.synergy = synergy;
-    this.chip = chip;
-    this.hint = hint;
-  }
-
-  set(card: ChoiceCard | null, visible: boolean): void {
-    this.container.setVisible(visible);
-    if (!card) return;
-    this.accent.setFillStyle(card.color);
-    this.symbol.setText(card.symbol).setColor(hex(card.color));
-    if (card.symbol.length > 5) this.symbol.setFontSize(16);
-    else if (card.symbol.length > 2) this.symbol.setFontSize(20);
-    else this.symbol.setFontSize(26);
-    this.name.setText(card.name);
-    const levelText =
-      card.label ??
-      (card.level === 0
-        ? card.kind === 'weapon'
-          ? 'NEW WEAPON'
-          : 'NEW PASSIVE'
-        : `Lv ${card.level} → ${card.nextLevel}`);
-    this.level.setText(`  ${levelText}`).setX(88 + this.name.width + 10);
-    this.desc.setText(card.desc);
-    this.desc.setY(card.synergy ? 46 : 60);
-    this.synergy.setVisible(Boolean(card.synergy));
-    this.synergy.setText(card.synergy ?? '');
-    if (card.chip) {
-      this.chip.setText(card.chip).setBackgroundColor(hex(card.color));
-    } else if (card.maxed) {
-      this.chip.setText('MAX').setBackgroundColor('#7f849c');
-    } else if (card.isNew) {
-      this.chip.setText('NEW').setBackgroundColor(hex(card.color));
-    } else {
-      this.chip.setText('UP').setBackgroundColor(hex(card.color));
-    }
-  }
-
-  setPosition(x: number, y: number): void {
-    this.container.setPosition(x, y);
-  }
-
-  setAlpha(value: number): void {
-    this.container.setAlpha(value);
-  }
-
-  destroy(): void {
-    this.container.destroy();
-    void this.bg;
-    void this.hint;
-  }
-}
 
 export class UIScene extends Phaser.Scene {
   private xpBarBg!: Phaser.GameObjects.Rectangle;
@@ -186,18 +63,9 @@ export class UIScene extends Phaser.Scene {
   private panelFooter!: Phaser.GameObjects.Text;
   private cards: CardView[] = [];
 
-  private overPanel!: Phaser.GameObjects.Container;
-  private overBg!: Phaser.GameObjects.Rectangle;
-  private overTitle!: Phaser.GameObjects.Text;
-  private overFile!: Phaser.GameObjects.Text;
-  private jsonBody!: Phaser.GameObjects.Container;
-  private overHint!: Phaser.GameObjects.Text;
+  private recap!: RecapView;
 
-  private pausePanel!: Phaser.GameObjects.Container;
-  private confirmPanel!: Phaser.GameObjects.Container;
-  private confirmBody!: Phaser.GameObjects.Text;
-  private confirmYes!: Phaser.GameObjects.Text;
-  private confirmNo!: Phaser.GameObjects.Text;
+  private pauseView!: PauseView;
 
   private bannerTimer = 0;
   private vignetteAlpha = -1;
@@ -301,9 +169,8 @@ export class UIScene extends Phaser.Scene {
 
     this.buildObjectivePanel();
     this.buildPanel();
-    this.buildOverPanel();
-    this.buildPausePanel();
-    this.buildConfirmPanel();
+    this.recap = new RecapView(this);
+    this.pauseView = new PauseView(this, () => this.confirmQuit(), () => this.cancelQuit());
 
     this.wireEvents();
     applyTextResolution(this);
@@ -364,212 +231,22 @@ export class UIScene extends Phaser.Scene {
     this.panel.setVisible(false);
   }
 
-  private buildOverPanel(): void {
-    const bg = this.add.rectangle(0, 0, 900, 600, 0x11111b, 1).setOrigin(0.5);
-    bg.setStrokeStyle(1, PALETTE.red);
-    this.overBg = bg;
-    const chrome = this.add.rectangle(0, -284, 900, 32, 0x181825, 0.98).setOrigin(0.5);
-    chrome.setStrokeStyle(1, 0x313244);
-    this.overFile = this.add
-      .text(-420, -284, '~/code-survivors/run/recap.json', {
-        fontFamily: MONO_FONT,
-        fontSize: '12px',
-        color: '#7f849c',
-      })
-      .setOrigin(0, 0.5);
-    const badge = this.add
-      .text(420, -284, 'JSON', {
-        fontFamily: MONO_FONT,
-        fontSize: '11px',
-        color: '#1e1e2e',
-        fontStyle: 'bold',
-      })
-      .setOrigin(1, 0.5);
-    badge.setPadding(7, 2, 7, 2).setBackgroundColor('#00ffff');
-    this.overTitle = this.add
-      .text(0, -238, 'PROCESS TERMINATED', {
-        fontFamily: MONO_FONT,
-        fontSize: '24px',
-        color: '#ff0040',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5);
-    this.jsonBody = this.add.container(0, 0);
-    this.overHint = this.add
-      .text(0, 284, '[R] redeploy    [C] copy JSON    [Q] quit to shell', {
-        fontFamily: MONO_FONT,
-        fontSize: '13px',
-        color: '#ffe066',
-      })
-      .setOrigin(0.5);
-    this.overPanel = this.add.container(0, 0, [
-      bg,
-      chrome,
-      this.overFile,
-      badge,
-      this.overTitle,
-      this.jsonBody,
-      this.overHint,
-    ]);
-    this.overPanel.setVisible(false);
-  }
-
-  private renderRecapJson(text: string): void {
-    this.jsonBody.removeAll(true);
-    const lines = text.split('\n');
-    const dense = lines.length > 35;
-    const fontSize = dense ? '10px' : '11px';
-    const step = dense ? 12 : 13.5;
-    const x = -420;
-    const contentX = -386;
-    const top = -204;
-    lines.forEach((line, index) => {
-      const y = top + index * step;
-      const number = this.add
-        .text(x, y, String(index + 1).padStart(2, '0'), {
-          fontFamily: MONO_FONT,
-          fontSize: '9px',
-          color: '#45475a',
-        })
-        .setOrigin(0, 0)
-        .setResolution(DPR);
-      this.jsonBody.add(number);
-      const match = line.match(/^(\s*)"([^"]+)":\s*(.*)$/);
-      if (match) {
-        const key = this.add
-          .text(contentX, y, `${match[1]}"${match[2]}":`, {
-            fontFamily: MONO_FONT,
-            fontSize,
-            color: '#89b4fa',
-          })
-          .setOrigin(0, 0)
-          .setResolution(DPR);
-        const valueColor =
-          match[2] === 'result'
-            ? match[3].includes('SHIPPED')
-              ? '#00ff41'
-              : '#ff0040'
-            : this.jsonValueColor(match[3]);
-        const value = this.add
-          .text(contentX + key.width + 4, y, match[3], {
-            fontFamily: MONO_FONT,
-            fontSize,
-            color: valueColor,
-          })
-          .setOrigin(0, 0)
-          .setResolution(DPR);
-        this.jsonBody.add([key, value]);
-        return;
-      }
-      const trimmed = line.trim();
-      const color = /^[{}[\],]+$/.test(trimmed) ? '#585b70' : this.jsonValueColor(line);
-      const content = this.add
-        .text(contentX, y, line, {
-          fontFamily: MONO_FONT,
-          fontSize,
-          color,
-        })
-        .setOrigin(0, 0)
-        .setResolution(DPR);
-      this.jsonBody.add(content);
-    });
-  }
-
-  private jsonValueColor(value: string): string {
-    const trimmed = value.trim();
-    if (trimmed.startsWith('"')) return '#a6e3a1';
-    if (trimmed.startsWith('{') || trimmed.startsWith('[')) return '#89dceb';
-    if (/^-?\d/.test(trimmed)) return '#f9e2af';
-    if (trimmed.startsWith('true') || trimmed.startsWith('false')) return '#cba6f7';
-    return '#a6adc8';
-  }
-
-  private buildPausePanel(): void {
-    const bg = this.add.rectangle(0, 0, 420, 150, 0x11111b, 0.9).setOrigin(0.5);
-    bg.setStrokeStyle(1, 0x89b4fa);
-    const title = this.add
-      .text(0, -34, 'PAUSED', { fontFamily: MONO_FONT, fontSize: '26px', color: '#89b4fa', fontStyle: 'bold' })
-      .setOrigin(0.5);
-    const body = this.add
-      .text(0, 18, 'P / ESC resume\nQ quit to shell', {
-        fontFamily: MONO_FONT,
-        fontSize: '15px',
-        color: '#a6adc8',
-        align: 'center',
-        lineSpacing: 6,
-      })
-      .setOrigin(0.5);
-    this.pausePanel = this.add.container(0, 0, [bg, title, body]);
-    this.pausePanel.setVisible(false);
-  }
-
-  private buildConfirmPanel(): void {
-    const bg = this.add.rectangle(0, 0, 560, 250, 0x11111b, 0.96).setOrigin(0.5);
-    bg.setStrokeStyle(1, 0xffa500);
-    const title = this.add
-      .text(0, -88, 'EXIT TO SHELL?', {
-        fontFamily: MONO_FONT,
-        fontSize: '24px',
-        color: '#ffa500',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5);
-    const line = this.add
-      .text(0, -52, '本局将立即结算，更好的成绩会保留在最佳纪录里', {
-        fontFamily: MONO_FONT,
-        fontSize: '13px',
-        color: '#a6adc8',
-      })
-      .setOrigin(0.5);
-    this.confirmBody = this.add
-      .text(0, -6, '', {
-        fontFamily: MONO_FONT,
-        fontSize: '16px',
-        color: '#cdd6f4',
-        align: 'center',
-        lineSpacing: 6,
-      })
-      .setOrigin(0.5);
-    this.confirmYes = this.add
-      .text(-120, 74, '[Y] 确认退出', {
-        fontFamily: MONO_FONT,
-        fontSize: '16px',
-        color: '#00ff41',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5);
-    this.confirmNo = this.add
-      .text(120, 74, '[N] 取消', {
-        fontFamily: MONO_FONT,
-        fontSize: '16px',
-        color: '#7f849c',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5);
-    this.confirmYes.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.confirmQuit());
-    this.confirmNo.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.cancelQuit());
-    this.confirmPanel = this.add.container(0, 0, [bg, title, line, this.confirmBody, this.confirmYes, this.confirmNo]);
-    this.confirmPanel.setVisible(false);
-  }
-
   private requestQuit(): void {
     hud.confirming = true;
-    this.confirmBody.setText(
+    this.pauseView.showQuit(
       `存活 ${formatTime(hud.time)} · 击杀 ${hud.kills} · LVL ${hud.level}`,
     );
-    this.pausePanel.setVisible(false);
-    this.confirmPanel.setVisible(true);
   }
 
   private cancelQuit(): void {
     hud.confirming = false;
-    this.confirmPanel.setVisible(false);
-    this.pausePanel.setVisible(hud.paused && !this.overVisible && !hud.gameOver && !hud.confirming);
+    this.pauseView.hideQuit();
+    this.pauseView.setPaused(hud.paused && !this.overVisible && !hud.gameOver && !hud.confirming);
   }
 
   private confirmQuit(): void {
     hud.confirming = false;
-    this.confirmPanel.setVisible(false);
+    this.pauseView.hideQuit();
     this.quitToMenu();
   }
 
@@ -686,15 +363,14 @@ export class UIScene extends Phaser.Scene {
     this.report = null;
     hud.victory = false;
     hud.confirming = false;
-    this.overPanel.setVisible(false);
-    this.jsonBody.removeAll(true);
+    this.recap.hide();
     this.panel.setVisible(false);
-    this.pausePanel.setVisible(false);
-    this.confirmPanel.setVisible(false);
+    this.pauseView.setPaused(false);
+    this.pauseView.hideQuit();
   }
 
   private showLevelUp(payload: LevelPayload): void {
-    this.pausePanel.setVisible(false);
+    this.pauseView.setPaused(false);
     this.bannerTimer = 0;
     this.bannerText.setAlpha(0);
     this.bannerSub.setAlpha(0);
@@ -748,29 +424,9 @@ export class UIScene extends Phaser.Scene {
     this.bannerTimer = 0;
     this.bannerText.setAlpha(0);
     this.bannerSub.setAlpha(0);
-    this.overTitle.setText(
-      victory
-        ? isRecord
-          ? 'NEW FASTEST CLEAR'
-          : 'STACK SHIPPED'
-        : isRecord
-          ? 'NEW RECORD'
-          : 'PROCESS TERMINATED',
-    );
-    this.overTitle.setColor(victory || isRecord ? '#00ff41' : '#ff0040');
-    const displayJson = recapJsonText(payload, 110);
-    this.renderRecapJson(displayJson);
+    this.recap.show(recapJsonText(payload, 110), victory, isRecord);
     const json = recapJsonText(payload);
     (window as unknown as { __reportJson?: string }).__reportJson = json;
-    this.overBg.setStrokeStyle(1, victory || isRecord ? PALETTE.green : PALETTE.red);
-    this.overHint.setText(
-      victory
-        ? '[R] endless mode    [C] copy JSON    [Q] quit to shell'
-        : '[R] redeploy    [C] copy JSON    [Q] quit to shell',
-    );
-    this.overPanel.setVisible(true);
-    this.overPanel.setAlpha(0);
-    this.tweens.add({ targets: this.overPanel, alpha: 1, duration: 320 });
     this.panel.setVisible(false);
     hud.victory = victory;
   }
@@ -920,7 +576,7 @@ export class UIScene extends Phaser.Scene {
     const xpRatio = Math.max(0, Math.min(1, hud.xp / Math.max(1, hud.xpNeed)));
     this.xpBarFill.width = viewWidth(this.cameras.main) * xpRatio;
 
-    this.pausePanel.setVisible(hud.paused && !this.overVisible && !hud.gameOver && !hud.confirming);
+    this.pauseView.setPaused(hud.paused && !this.overVisible && !hud.gameOver && !hud.confirming);
 
     if (hud.boss && !this.overVisible) {
       const ratio = Math.max(0, hud.boss.hp / hud.boss.maxHp);
@@ -986,10 +642,8 @@ export class UIScene extends Phaser.Scene {
     });
     this.panel.setPosition(0, 0);
 
-    this.overPanel.setPosition(w / 2, h / 2);
-    this.overPanel.setScale(Math.min(1, (w - 24) / 920, (h - 24) / 620));
-    this.pausePanel.setPosition(w / 2, h / 2);
-    this.confirmPanel.setPosition(w / 2, h / 2);
+    this.recap.layout(w, h);
+    this.pauseView.layout(w, h);
     this.bannerText.setPosition(w / 2, h * 0.2);
     this.bannerSub.setPosition(w / 2, h * 0.2 + 30);
 

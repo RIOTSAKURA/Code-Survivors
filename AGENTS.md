@@ -72,17 +72,18 @@ land in `screenshots/` (gitignored).
 
 - `src/config.ts` — world size, palette, depth order and every gameplay/balance constant.
 - `src/core/` — Phaser-free infrastructure: `rng`, `grid` (spatial hash), `pool` (sprite/text
-  pools), `textures` (runtime glyph/grid generation), `audio` (WebAudio synth plus boss-theme
-  playback), `state` (shared HUD object + event bus), `records` (localStorage), `hidpi` (device
-  pixel ratio helpers), `types`.
+  pools), `textures` (runtime glyph/grid generation), `audio` (WebAudio synth and music playback,
+  with sound presets in `audio/sounds.ts`), `state` (shared HUD object + event bus), `records`
+  (localStorage), `hidpi` (device pixel ratio helpers), `types`.
 - `src/data/` — pure data and curves for weapons, enemies and passives. No Phaser imports; unit
   tested.
 - `src/systems/` — `progression` (xp curve, upgrade draw/apply — pure), `loot` (orb homing/damping,
   simulated in unit tests), `fx` (particles, floaters).
-- `src/scenes/` — `BootScene` (generates every texture), `MenuScene`, `CodexScene` (in-game codex that
-  renders straight from `data/`, so `desc` fields must stay populated), `GameScene` (the simulation),
-  `UIScene` (HUD, upgrade panel, pause/game over overlays).
-- `scripts/smoke.mjs` — the end-to-end browser test.
+- `src/scenes/` — `BootScene` generates textures and `MenuScene` handles the menu. `CodexScene`
+  lays out entries built from `data/` by `codex/entries.ts`, so `desc` fields must stay populated.
+  `GameScene` owns the Phaser lifecycle and update order, and `game/` contains session state and
+  gameplay modules. `UIScene` updates the HUD and coordinates the views in `ui/`.
+- `scripts/smoke.mjs` — the end-to-end browser runner, with scenarios in `scripts/smoke/`.
 
 ## Invariants that are easy to regress
 

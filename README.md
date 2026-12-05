@@ -120,7 +120,8 @@ src/
     grid.ts               空间哈希网格（最近邻/半径查询）
     pool.ts               精灵与文字对象池
     textures.ts           运行时发光文字/网格/光点贴图生成
-    audio.ts              WebAudio 合成音效与 Boss 战音乐播放
+    audio.ts              WebAudio 音效合成与背景音乐播放
+    audio/sounds.ts       合成音效的声部和滤波参数
     records.ts            localStorage 最高记录
   data/
     weapons.ts            6 种武器数据与成长曲线
@@ -132,11 +133,15 @@ src/
   scenes/
     BootScene.ts          生成所有贴图后进入菜单
     MenuScene.ts          标题、操作说明、最高记录 + 背景虫群（两侧向中央进攻）
-    CodexScene.ts         图鉴：武器 / 敌人 / 掉落 / 地形 / 被动五页，数据直接取自 data/
-    GameScene.ts          主循环：移动、武器、敌人 AI、刷怪、Boss、结算
-    UIScene.ts            HUD、升级面板、暂停与结算界面
+    CodexScene.ts         图鉴布局、翻页与滚动
+    codex/entries.ts      从 data/ 生成武器、敌人、掉落、地形、事件和被动条目
+    GameScene.ts          Phaser 场景生命周期与对局更新顺序
+    game/                 对局状态，以及武器、敌人、Boss、地形、事件等场景逻辑
+    UIScene.ts            HUD 更新与面板交互
+    ui/                   升级卡片、暂停确认与结算视图
 tests/                    纯逻辑单元测试（vitest）
-scripts/smoke.mjs         真实浏览器端到端冒烟测试（playwright-core）
+scripts/smoke.mjs         浏览器冒烟测试入口（playwright-core）
+scripts/smoke/            开局、记录、Boss、进化、事件等冒烟测试场景
 ```
 
 ## 测试与验证
