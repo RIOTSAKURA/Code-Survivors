@@ -57,6 +57,9 @@ land in `screenshots/` (gitignored).
   release can be browsed, compared and rolled back to on GitHub. The tag name must match
   `package.json` exactly (the same string the page corner shows). Docs-only commits bump nothing and
   therefore carry no tag.
+- **Never create or push a tag without asking the user first.** Tags trigger the desktop release
+  pipeline, so they are a separate decision from pushing the branch: commit and push to `main` as
+  instructed, then stop and ask whether a tag should follow.
 
 - The version shown in the page corner is read from `package.json` via the `__APP_VERSION__` Vite
   define, so bumping the version is the only step needed for the label to follow.
