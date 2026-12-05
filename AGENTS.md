@@ -72,8 +72,9 @@ land in `screenshots/` (gitignored).
 
 - `src/config.ts` — world size, palette, depth order and every gameplay/balance constant.
 - `src/core/` — Phaser-free infrastructure: `rng`, `grid` (spatial hash), `pool` (sprite/text
-  pools), `textures` (runtime glyph/grid generation), `audio` (WebAudio synth), `state` (shared HUD
-  object + event bus), `records` (localStorage), `hidpi` (device pixel ratio helpers), `types`.
+  pools), `textures` (runtime glyph/grid generation), `audio` (WebAudio synth plus boss-theme
+  playback), `state` (shared HUD object + event bus), `records` (localStorage), `hidpi` (device
+  pixel ratio helpers), `types`.
 - `src/data/` — pure data and curves for weapons, enemies and passives. No Phaser imports; unit
   tested.
 - `src/systems/` — `progression` (xp curve, upgrade draw/apply — pure), `loot` (orb homing/damping,
@@ -85,13 +86,16 @@ land in `screenshots/` (gitignored).
 
 ## Invariants that are easy to regress
 
-- **No external assets, with one exception: fonts.** Every glyph, grid tile and glow is drawn on
-  Canvas2D at boot, the tab icon is rendered to a data url the same way, and all sound is WebAudio
-  oscillators. Typography is the one thing that cannot be generated: the game must not borrow the
-  system font or it renders differently on every OS, so JetBrains Mono ships through
-  `@fontsource/jetbrains-mono` and the CJK glyphs come from a subset of Noto Sans SC under
-  `src/assets/`. `scripts/subset-cjk.mjs` regenerates that subset, and a unit test fails whenever
-  new Chinese text is added without it, so run `npm run font:subset` after editing UI copy.
+- **No external assets except fonts and the three music themes.** Every glyph, grid tile and glow is drawn
+  on Canvas2D at boot, the tab icon is rendered to a data url the same way, and all combat sound is
+  WebAudio oscillators. The only audio files are the three CC0 HydroGene themes under
+  `src/assets/audio/` (menu, combat, boss); do not add music or samples without checking the
+  licence and recording the credit in README. Typography is the other thing that cannot be
+  generated: the game must not borrow the system font or it renders differently on every OS, so
+  JetBrains Mono ships through `@fontsource/jetbrains-mono` and the CJK glyphs come from a subset
+  of Noto Sans SC under `src/assets/`. `scripts/subset-cjk.mjs` regenerates that subset, and a unit
+  test fails whenever new Chinese text is added without it, so run `npm run font:subset` after
+  editing UI copy.
 - **Fonts load before the game starts.** Glyph textures are drawn once at boot, so `main.ts` awaits
   `document.fonts` before constructing the game; without that gate the textures bake the fallback
   font and stay wrong for the whole session.

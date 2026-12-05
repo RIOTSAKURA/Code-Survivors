@@ -3,7 +3,7 @@
 一个代码主题的吸血鬼幸存者（Vampire Survivors）类型 2D 自动射击生存游戏。
 玩家控制发光符号 `</>`，在无限刷新的 Bug 潮中生存，收集二进制经验球升级，从 6 种武器和 8 种被动中构筑 Build。
 
-技术栈：**Phaser 3 + TypeScript + Vite**，纯 Canvas/WebGL 渲染，无外部美术资源（所有图形在运行时用 Canvas2D 生成并发光处理）。
+技术栈：**Phaser 3 + TypeScript + Vite**，纯 Canvas/WebGL 渲染，无外部美术资源（所有图形在运行时用 Canvas2D 生成并发光处理）。战斗音效由 WebAudio 实时合成；背景音乐使用 CC0 授权的 8-bit 曲目（菜单 / 战斗 / Boss）。
 
 ## 高清渲染（HiDPI）
 
@@ -62,7 +62,7 @@ macOS 安装包在 Mac 上构建，Windows 安装包在 Windows 上构建。桌�
 
 `.github/workflows/desktop-release.yml` 在推送 `v*` 标签时分别构建 macOS arm64、macOS x64、Windows x64；全部构建及桌面检查通过后，将安装包上传并公开到对应 GitHub Release。标签必须与 `package.json` 版本完全对应。
 
-推送 `main` 或在 Actions 页面手动运行 **Desktop release** 时，仅生成可下载的构建产物，不发布 Release。修复提交推送后会自动验证，无需重新运行仍指向旧提交的失败任务。
+推送 `main` 不会触发工作流；只有推送与 `package.json` 版本一致的 `v*` 标签才会构建并发布 Release。
 
 请先完成本地验证，并由用户确认后再推送。以本次版本为例，将版本更新与功能改动放在同一提交，再创建并推送附注标签：
 
@@ -73,6 +73,18 @@ git push origin v1.8.0
 ```
 
 工作流通过仓库内置的 `GITHUB_TOKEN` 上传，不需要个人访问令牌；仓库需允许 GitHub Actions 运行。它不会自动提交、打标签或推送代码。
+
+## 音效与音乐
+
+战斗音效由 WebAudio 实时合成（滤波噪声、振荡器分层、混响与压缩），不依赖采样文件。背景音乐全部来自 OpenGameArt 上 HydroGene 的 CC0 1.0 公有领域 8-bit 专辑，并随游戏一起分发：
+
+| 场景 | 曲目 | 文件 |
+| --- | --- | --- |
+| 主菜单 / 图鉴 | [8-bit - Truth](https://opengameart.org/content/8-bit-truth) | `src/assets/audio/menu-truth.mp3` |
+| 普通战斗 | [8-bit - Rush Point](https://opengameart.org/content/8-bit-rush-point) | `src/assets/audio/combat-rush-point.mp3` |
+| Boss 战 | [8-bit - Infinite Darkness](https://opengameart.org/content/8-bit-infinite-darkness) | `src/assets/audio/boss-infinite-darkness.mp3` |
+
+菜单、战斗、Boss 之间交叉淡入淡出；Boss 入场时切入 Boss 曲目，Boss 被击杀后切回战斗曲目；玩家阵亡、通关、暂停与返回菜单时淡出或暂停；`M` 静音同时作用于音效和音乐。
 
 ## 操作
 
@@ -99,6 +111,7 @@ git push origin v1.8.0
 ```
 src/
   main.ts                 游戏入口与 Phaser 配置
+  assets/audio/           背景音乐（CC0，HydroGene：菜单 / 战斗 / Boss）
   config.ts               世界尺寸、配色、玩家/刷怪平衡常量
   core/
     state.ts              共享 HUD 状态与场景事件总线
@@ -107,7 +120,7 @@ src/
     grid.ts               空间哈希网格（最近邻/半径查询）
     pool.ts               精灵与文字对象池
     textures.ts           运行时发光文字/网格/光点贴图生成
-    audio.ts              WebAudio 合成音效（无音频资源）
+    audio.ts              WebAudio 合成音效与 Boss 战音乐播放
     records.ts            localStorage 最高记录
   data/
     weapons.ts            6 种武器数据与成长曲线

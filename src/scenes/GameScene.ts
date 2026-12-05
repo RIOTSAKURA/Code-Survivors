@@ -24,6 +24,7 @@ import {
   THROWER,
   WORLD,
 } from '../config';
+import { sfx } from '../core/audio';
 import { SpatialGrid, findNearestMany } from '../core/grid';
 import { applyTextResolution, setupWorldCamera, viewHeight, viewWidth } from '../core/hidpi';
 import { ImagePool } from '../core/pool';
@@ -520,6 +521,7 @@ export class GameScene extends Phaser.Scene {
       bus.off(EV.endless, onEndless);
       bus.off(EV.restart, onRestart);
       this.scale.off('resize', onResize);
+      sfx.stopMusic(0);
       this.fx.clear();
       hud.boss = null;
       hud.panel = null;
@@ -532,6 +534,7 @@ export class GameScene extends Phaser.Scene {
       hud.shieldCharge = 0;
     });
 
+    sfx.playMusic('combat', 1.6);
     applyTextResolution(this);
     this.time.delayedCall(120, () => {
       bus.emit(EV.banner, { text: 'npm run survive', sub: 'ENTER THE STACK', ms: 1800 });
@@ -761,6 +764,8 @@ export class GameScene extends Phaser.Scene {
     this.lastPauseToggle = now;
     this.paused = !this.paused;
     hud.paused = this.paused;
+    if (this.paused) sfx.pauseMusic();
+    else sfx.resumeMusic();
     bus.emit(EV.banner, { text: this.paused ? 'paused' : 'resumed', sub: '', ms: 700 });
   }
 
@@ -2534,6 +2539,7 @@ export class GameScene extends Phaser.Scene {
 
   private endRun(): void {
     this.run.over = true;
+    sfx.stopMusic(0.6);
     hud.gameOver = true;
     hud.panel = null;
     hud.panelCards = 0;
@@ -2547,6 +2553,7 @@ export class GameScene extends Phaser.Scene {
 
   private beginVictory(): void {
     this.awaitingEndless = true;
+    sfx.stopMusic(1.4);
     hud.victory = true;
     hud.gameOver = false;
     hud.panel = null;
@@ -2570,6 +2577,7 @@ export class GameScene extends Phaser.Scene {
     this.nextBossAt = Math.max(this.nextBossAt, this.run.time + SPAWN.bossEvery);
     bus.emit(EV.banner, { text: 'ENDLESS MODE', sub: 'the stack keeps growing', ms: 1600 });
     bus.emit('sfx', 'levelup');
+    sfx.playMusic('combat', 1.2);
   }
 
   private bossPhase(e: Enemy): number {
@@ -4097,6 +4105,7 @@ export class GameScene extends Phaser.Scene {
     bus.emit('sfx', e.boss ? 'explode' : 'hit');
     if (e.boss) {
       this.activeBoss = null;
+      sfx.playMusic('combat', 1.4);
       hud.boss = null;
       this.run.bossKills += 1;
       hud.bossKills = this.run.bossKills;
@@ -4312,6 +4321,7 @@ export class GameScene extends Phaser.Scene {
       returning: false,
       returnEnd: 0,
     };
+    sfx.playMusic('boss', 1.6);
     const def = ENEMY_DEFS[boss.type];
     bus.emit(EV.banner, {
       text: boss.type === 'boss2' ? 'FATAL: TOCTOU' : 'FATAL: SEGFAULT',

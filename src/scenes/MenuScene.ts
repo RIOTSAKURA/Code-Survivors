@@ -209,6 +209,9 @@ export class MenuScene extends Phaser.Scene {
     this.input.keyboard!.once('keydown-C', openCodex);
     codex.setInteractive({ useHandCursor: true }).on('pointerdown', openCodex);
 
+    sfx.playMusic('menu', 1.6);
+    this.input.once('pointerdown', () => sfx.unlock());
+    this.input.keyboard!.once('keydown', () => sfx.unlock());
     applyTextResolution(this);
     this.layout();
     this.scale.on('resize', this.layout, this);
