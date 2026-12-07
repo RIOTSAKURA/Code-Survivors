@@ -5,6 +5,7 @@ import {
   buildRunReport,
   damageSourceLabel,
   formatDamage,
+  parseBuildString,
   recapJsonText,
   reportText,
 } from '../src/systems/recap';
@@ -77,6 +78,45 @@ describe('run recap', () => {
     expect(doc.events).toEqual({ accepted: 4, completed: 3, failed: 1, expired: 1 });
     expect(doc.last_hit).toEqual({ source: 'Deadlock link', damage: 14, at: '06:52' });
 
+  });
+
+  it('lists each weapon and passive on its own line', () => {
+    const run = createRun();
+    run.weapons.dart = 5;
+    run.weapons.ray = 5;
+    run.passives.cache = 3;
+    run.passives.memory = 2;
+    const json = recapJsonText(buildRunReport(run, false), 200);
+    expect(json).toContain('        "weapons": [\n');
+    expect(json).toContain('            ";L5",');
+    expect(json).toContain('            "/regex/L5"');
+    expect(json).toContain('        "passives": [\n');
+    expect(json).toContain('            ">>L3",');
+    expect(json).toContain('            "[]L2"');
+    expect(json).not.toContain('"weapons": ["');
+    expect(json).not.toContain('"passives": ["');
+    const parsed = JSON.parse(json) as ReturnType<typeof buildRecapDocument>;
+    expect(parsed.build.weapons).toEqual([';L5', '/regex/L5']);
+    expect(parsed.build.passives).toEqual(['>>L3', '[]L2']);
+  });
+
+  it('parses legacy build strings into a structured build object', () => {
+    expect(
+      parseBuildString(
+        'weapons  ;L5/A  ()L2\npassive  >>L3  []L2\nrare  焦点转移\nstats    dmg x1.00   cd x1.00   armor 0   speed 230',
+      ),
+    ).toEqual({
+      weapons: [';L5/A', '()L2'],
+      passives: ['>>L3', '[]L2'],
+      rare: ['焦点转移'],
+      stats: { damage_mult: 1, cooldown_mult: 1, armor: 0, speed: 230 },
+    });
+    expect(parseBuildString(';L2 //L2 []L2 =>L1')).toEqual({
+      weapons: [';L2', '//L2'],
+      passives: ['[]L2', '=>L1'],
+    });
+    expect(parseBuildString('custom token')).toEqual({ items: ['custom', 'token'] });
+    expect(parseBuildString('')).toEqual({});
   });
 
   it('renders valid JSON for the recap viewer and clipboard', () => {

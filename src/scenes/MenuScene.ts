@@ -147,8 +147,16 @@ export class MenuScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
+    const history = this.add
+      .text(0, 154, '[ L ]  战绩档案 git log（最近 50 局 · 本地）', {
+        fontFamily: MONO_FONT,
+        fontSize: '15px',
+        color: '#7f849c',
+      })
+      .setOrigin(0.5);
+
     const prompt = this.add
-      .text(0, 176, '[ ENTER / CLICK ]  npm start', {
+      .text(0, 196, '[ ENTER / CLICK ]  npm start', {
         fontFamily: MONO_FONT,
         fontSize: '22px',
         color: '#ffe066',
@@ -157,14 +165,14 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const modules = this.add
-      .text(0, 240, 'modules:  ;   ()   !   /regex/   //   fn()    ++  >>  []  {}  =>  T  ||  ~', {
+      .text(0, 252, 'modules:  ;   ()   !   /regex/   //   fn()    ++  >>  []  {}  =>  T  ||  ~', {
         fontFamily: MONO_FONT,
         fontSize: '13px',
         color: '#7f849c',
       })
       .setOrigin(0.5);
 
-    this.container.add([title, sub, controls, recordText, codex, prompt, modules]);
+    this.container.add([title, sub, controls, recordText, codex, history, prompt, modules]);
 
     this.tweens.add({
       targets: prompt,
@@ -204,10 +212,17 @@ export class MenuScene extends Phaser.Scene {
       sfx.play('choose');
       this.scene.start('Codex');
     };
+    const openHistory = () => {
+      sfx.unlock();
+      sfx.play('choose');
+      this.scene.start('History');
+    };
     this.input.keyboard!.once('keydown-ENTER', start);
     this.input.keyboard!.once('keydown-SPACE', start);
     this.input.keyboard!.once('keydown-C', openCodex);
+    this.input.keyboard!.once('keydown-L', openHistory);
     codex.setInteractive({ useHandCursor: true }).on('pointerdown', openCodex);
+    history.setInteractive({ useHandCursor: true }).on('pointerdown', openHistory);
 
     sfx.playMusic('menu', 1.6);
     this.input.once('pointerdown', () => sfx.unlock());

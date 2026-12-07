@@ -10,6 +10,7 @@ import { bus, hud } from './core/state';
 import { BootScene } from './scenes/BootScene';
 import { CodexScene } from './scenes/CodexScene';
 import { GameScene } from './scenes/GameScene';
+import { HistoryScene } from './scenes/HistoryScene';
 import { MenuScene } from './scenes/MenuScene';
 import { UIScene } from './scenes/UIScene';
 
@@ -67,7 +68,7 @@ function createGame(): void {
       target: 60,
       forceSetTimeOut: false,
     },
-    scene: [BootScene, MenuScene, CodexScene, GameScene, UIScene],
+    scene: [BootScene, MenuScene, CodexScene, HistoryScene, GameScene, UIScene],
   });
 
   const canvas = game.canvas;

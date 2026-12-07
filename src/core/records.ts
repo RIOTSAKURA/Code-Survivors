@@ -1,8 +1,10 @@
 import { RUN } from '../config';
 
-export const RECORD_KEY = 'code-survivors:records:v2';
+export const RECORD_KEY = 'code-survivors:records:v3';
+export const RECORD_V2_KEY = 'code-survivors:records:v2';
 export const LEGACY_KEY = 'code-survivors:best';
-export const RECORD_VERSION = 2;
+export const RECORD_VERSION = 3;
+export const HISTORY_LIMIT = 50;
 
 export type RunMode = 'standard' | 'endless';
 export type RunResult = 'clear' | 'defeat';
@@ -18,9 +20,18 @@ export interface RunRecord {
   build: string;
 }
 
+export interface RunHistoryEntry extends RunRecord {
+  id: string;
+  at: number;
+  seed: number;
+  challenge: string;
+  recap: string;
+}
+
 export interface RecordBook {
   version: number;
   records: RunRecord[];
+  history: RunHistoryEntry[];
   legacy: RunRecord | null;
 }
 
@@ -40,6 +51,21 @@ function normalize(value: unknown): RunRecord | null {
       typeof parsed.slots === 'number' && parsed.slots > 0 ? parsed.slots : RUN.weaponSlots,
     rules: typeof parsed.rules === 'number' ? parsed.rules : 1,
     build: typeof parsed.build === 'string' ? parsed.build : '',
+  };
+}
+
+function normalizeHistory(value: unknown): RunHistoryEntry | null {
+  const record = normalize(value);
+  if (!record) return null;
+  const parsed = value as Partial<RunHistoryEntry>;
+  if (typeof parsed.id !== 'string' || parsed.id.length === 0) return null;
+  return {
+    ...record,
+    id: parsed.id,
+    at: typeof parsed.at === 'number' && Number.isFinite(parsed.at) ? parsed.at : 0,
+    seed: typeof parsed.seed === 'number' && Number.isFinite(parsed.seed) ? parsed.seed : 0,
+    challenge: typeof parsed.challenge === 'string' ? parsed.challenge : '',
+    recap: typeof parsed.recap === 'string' ? parsed.recap : '',
   };
 }
 
@@ -73,17 +99,58 @@ function readJson(key: string): unknown {
   }
 }
 
+function seedHistory(records: RunRecord[]): RunHistoryEntry[] {
+  return records
+    .map((record) => ({
+      ...record,
+      id: `migrated:${recordKey(record)}:${record.time}:${record.kills}`,
+      at: 0,
+      seed: 0,
+      challenge: '',
+      recap: '',
+    }))
+    .slice(0, HISTORY_LIMIT);
+}
+
+function readHistoryList(value: unknown): RunHistoryEntry[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const history: RunHistoryEntry[] = [];
+  for (const item of value) {
+    const entry = normalizeHistory(item);
+    if (!entry || seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    history.push(entry);
+  }
+  return history.slice(0, HISTORY_LIMIT);
+}
+
 export function readRecords(): RecordBook {
   const parsed = readJson(RECORD_KEY) as Partial<RecordBook> | null;
   if (parsed && Array.isArray(parsed.records)) {
-    const records = parsed.records.map(normalize).filter((entry): entry is RunRecord => entry !== null);
+    const records = parsed.records
+      .map(normalize)
+      .filter((entry): entry is RunRecord => entry !== null);
     return {
       version: RECORD_VERSION,
       records,
+      history: readHistoryList(parsed.history),
       legacy: normalize(parsed.legacy) ?? readLegacy(),
     };
   }
-  return { version: RECORD_VERSION, records: [], legacy: readLegacy() };
+  const legacyBook = readJson(RECORD_V2_KEY) as Partial<RecordBook> | null;
+  if (legacyBook && Array.isArray(legacyBook.records)) {
+    const records = legacyBook.records
+      .map(normalize)
+      .filter((entry): entry is RunRecord => entry !== null);
+    return {
+      version: RECORD_VERSION,
+      records,
+      history: seedHistory(records),
+      legacy: normalize(legacyBook.legacy) ?? readLegacy(),
+    };
+  }
+  return { version: RECORD_VERSION, records: [], history: [], legacy: readLegacy() };
 }
 
 function recordKey(record: RunRecord): string {
@@ -95,6 +162,15 @@ function isBetter(candidate: RunRecord, current: RunRecord): boolean {
     return candidate.time < current.time;
   }
   return candidate.time > current.time;
+}
+
+function persist(book: RecordBook): boolean {
+  try {
+    localStorage.setItem(RECORD_KEY, JSON.stringify(book));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function writeRecord(record: RunRecord): boolean {
@@ -110,12 +186,27 @@ export function writeRecord(record: RunRecord): boolean {
       a.result.localeCompare(b.result) ||
       a.slots - b.slots,
   );
-  try {
-    localStorage.setItem(RECORD_KEY, JSON.stringify(book));
-    return true;
-  } catch {
-    return false;
-  }
+  return persist(book);
+}
+
+export function readHistory(): RunHistoryEntry[] {
+  return readRecords().history;
+}
+
+export function appendHistory(entry: RunHistoryEntry): boolean {
+  const normalized = normalizeHistory(entry);
+  if (!normalized) return false;
+  const book = readRecords();
+  if (book.history.some((existing) => existing.id === normalized.id)) return false;
+  book.history.unshift(normalized);
+  book.history = book.history.slice(0, HISTORY_LIMIT);
+  return persist(book);
+}
+
+export function clearHistory(): boolean {
+  const book = readRecords();
+  book.history = [];
+  return persist(book);
 }
 
 function bestBy(
@@ -156,4 +247,13 @@ export function formatTime(seconds: number): string {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export function formatHistoryDate(at: number): string {
+  if (!Number.isFinite(at) || at <= 0) return 'ARCHIVED';
+  const date = new Date(at);
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+    date.getHours(),
+  )}:${pad(date.getMinutes())}`;
 }

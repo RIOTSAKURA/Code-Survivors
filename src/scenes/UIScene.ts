@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { MONO_FONT, PALETTE, RUN } from '../config';
 import { sfx } from '../core/audio';
 import { applyTextResolution, setupFixedCamera, viewHeight, viewWidth } from '../core/hidpi';
-import { formatTime, writeRecord } from '../core/records';
+import { appendHistory, formatTime, writeRecord } from '../core/records';
 import { EV, bus, hud } from '../core/state';
 import type { RunReport } from '../core/state';
 import type { ChoiceCard } from '../systems/progression';
@@ -339,7 +339,7 @@ export class UIScene extends Phaser.Scene {
           .filter((entry) => entry.level > 0)
           .map((entry) => `${entry.symbol}L${entry.level}`),
       ].join(' ');
-      writeRecord({
+      const record = {
         time: hud.time,
         kills: hud.kills,
         level: hud.level,
@@ -348,6 +348,15 @@ export class UIScene extends Phaser.Scene {
         slots: hud.weaponSlots,
         rules: RUN.rulesVersion,
         build,
+      } as const;
+      writeRecord(record);
+      appendHistory({
+        ...record,
+        id: `${hud.runId}:${record.mode}:${record.result}`,
+        at: Date.now(),
+        seed: hud.seed,
+        challenge: '',
+        recap: '',
       });
     }
     this.hideOverlay();
@@ -407,7 +416,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   private showRunReport(payload: OverPayload, victory: boolean): void {
-    const isRecord = writeRecord({
+    const record = {
       time: payload.time,
       kills: payload.kills,
       level: payload.level,
@@ -416,7 +425,8 @@ export class UIScene extends Phaser.Scene {
       slots: payload.weaponSlots,
       rules: RUN.rulesVersion,
       build: payload.build,
-    });
+    } as const;
+    const isRecord = writeRecord(record);
     this.report = payload;
     (window as unknown as { __report?: RunReport }).__report = payload;
     this.overVisible = true;
@@ -424,8 +434,16 @@ export class UIScene extends Phaser.Scene {
     this.bannerTimer = 0;
     this.bannerText.setAlpha(0);
     this.bannerSub.setAlpha(0);
-    this.recap.show(recapJsonText(payload, 110), victory, isRecord);
-    const json = recapJsonText(payload);
+    const json = recapJsonText(payload, 120);
+    this.recap.show(json, victory, isRecord);
+    appendHistory({
+      ...record,
+      id: `${hud.runId}:${record.mode}:${record.result}`,
+      at: Date.now(),
+      seed: hud.seed,
+      challenge: '',
+      recap: json,
+    });
     (window as unknown as { __reportJson?: string }).__reportJson = json;
     this.panel.setVisible(false);
     hud.victory = victory;

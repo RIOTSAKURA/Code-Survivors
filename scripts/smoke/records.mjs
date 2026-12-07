@@ -140,6 +140,172 @@ export async function testMenuRecords(context, errors, bossRunDied) {
   const best = await readRecordBook(menuPage);
   if (bossRunDied) check(Boolean(best?.records?.length), 'best run persisted to localStorage', JSON.stringify(best));
   else console.log(`SKIP  best run persistence (run did not end)  stored=${JSON.stringify(best)}`);
+  check(
+    Array.isArray(best?.history) && best.history.some((entry) => typeof entry.recap === 'string' && entry.recap.length > 0),
+    'finished runs persist a browseable archive with recap JSON',
+    `history=${best?.history?.length ?? 'missing'}`,
+  );
   console.log(`      local storage snapshot: ${JSON.stringify(best)}`);
+
+  await menuPage.keyboard.press('KeyL');
+  await menuPage.waitForFunction(() => Boolean(window.__history), null, { timeout: 5000 });
+  await menuPage.waitForTimeout(300);
+  const archive = await menuPage.evaluate(() => window.__history ?? null);
+  check(
+    archive !== null && archive.entries > 0 && archive.first !== null,
+    'git log lists completed runs',
+    JSON.stringify(archive),
+  );
+  check(
+    archive?.first?.time > 0 && typeof archive?.first?.mode === 'string',
+    'archive exposes the newest run summary',
+    JSON.stringify(archive?.first),
+  );
+  await menuPage.screenshot({ path: join(SHOTS, '9-history.png') });
+
+  await menuPage.keyboard.press('Enter');
+  await menuPage.waitForTimeout(300);
+  const archiveDetail = await menuPage.evaluate(() => window.__history ?? null);
+  check(archiveDetail?.detail === true, 'history opens the archived recap');
+  const fittedRecap = await menuPage.evaluate(() => window.__recap ?? null);
+  check(
+    fittedRecap !== null && fittedRecap.maxScroll === 0,
+    'typical recap fits without clipping',
+    JSON.stringify(fittedRecap),
+  );
+  await menuPage.keyboard.press('Escape');
+  await menuPage.waitForTimeout(150);
+  await menuPage.keyboard.press('ArrowDown');
+  await menuPage.waitForTimeout(100);
+  await menuPage.keyboard.press('Enter');
+  await menuPage.waitForTimeout(250);
+  const lateRecap = await menuPage.evaluate(() => window.__recap ?? null);
+  check(
+    lateRecap !== null && lateRecap.lines > 10 && lateRecap.maxScroll === 0,
+    'late-game recap fits without clipping',
+    JSON.stringify(lateRecap),
+  );
+  await menuPage.screenshot({ path: join(SHOTS, '9b-history-recap.png') });
+  await menuPage.keyboard.press('Escape');
+  await menuPage.waitForTimeout(150);
+  await menuPage.keyboard.press('ArrowDown');
+  await menuPage.waitForTimeout(100);
+  await menuPage.keyboard.press('Enter');
+  await menuPage.waitForTimeout(250);
+  const fallbackRecap = await menuPage.evaluate(() => window.__recap ?? null);
+  let fallbackJson = null;
+  try {
+    fallbackJson = fallbackRecap?.text ? JSON.parse(fallbackRecap.text) : null;
+  } catch {
+    fallbackJson = null;
+  }
+  check(
+    fallbackJson !== null &&
+      Array.isArray(fallbackJson.build?.weapons) &&
+      Array.isArray(fallbackJson.build?.passives) &&
+      !fallbackJson.build.weapons.includes('weapons') &&
+      !fallbackJson.build.passives.includes('passive'),
+    'legacy recap keeps a structured build object',
+    JSON.stringify(fallbackJson?.build ?? null),
+  );
+  await menuPage.keyboard.press('Escape');
+  await menuPage.waitForTimeout(200);
+  const archiveList = await menuPage.evaluate(() => window.__history ?? null);
+  check(archiveList?.detail === false, 'ESC returns from the recap to the log');
+  await menuPage.keyboard.press('Escape');
+  await menuPage.waitForTimeout(300);
+  const archiveClosed = await menuPage.evaluate(() => ({
+    menu: Boolean(window.__menu),
+    scenes: window.__scenes?.() ?? [],
+    history: window.__history ?? null,
+  }));
+  check(
+    archiveClosed.menu === true &&
+      archiveClosed.history === null &&
+      archiveClosed.scenes.length === 1 &&
+      archiveClosed.scenes[0] === 'Menu',
+    'history closes back to the menu',
+    JSON.stringify(archiveClosed.scenes),
+  );
+
+  await menuPage.reload({ waitUntil: 'load' });
+  await menuPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
+  await menuPage.waitForTimeout(500);
+  await menuPage.keyboard.press('KeyL');
+  await menuPage.waitForFunction(() => Boolean(window.__history), null, { timeout: 5000 });
+  const persistedArchive = await menuPage.evaluate(() => window.__history ?? null);
+  check(
+    persistedArchive !== null && persistedArchive.entries > 0,
+    'run archive survives a reload',
+    JSON.stringify(persistedArchive),
+  );
+
+  await menuPage.keyboard.press('Escape');
+  await menuPage.waitForFunction(() => Boolean(window.__menu), null, { timeout: 5000 });
+  const injected = await menuPage.evaluate(() => {
+    const key = 'code-survivors:records:v3';
+    const book = JSON.parse(localStorage.getItem(key) ?? 'null');
+    if (!book || !Array.isArray(book.history) || book.history.length === 0) return false;
+    const lines = Array.from(
+      { length: 80 },
+      (_, index) => `  "line_${index}": "xxxxxxxxxxxxxxxxxxxx"${index === 79 ? '' : ','}`,
+    );
+    const recap = `{\n  "result": "TERMINATED",\n${lines.join('\n')}\n}`;
+    book.history.unshift({
+      ...book.history[0],
+      id: 'smoke-long-recap',
+      at: Date.now(),
+      time: 1234.5,
+      recap,
+    });
+    localStorage.setItem(key, JSON.stringify(book));
+    return true;
+  });
+  check(injected, 'long recap fixture is available');
+  await menuPage.keyboard.press('KeyL');
+  await menuPage.waitForFunction(() => window.__history?.first?.time === 1234.5, null, {
+    timeout: 5000,
+  });
+  await menuPage.keyboard.press('Enter');
+  await menuPage.waitForFunction(() => Boolean(window.__recap), null, { timeout: 5000 });
+  const longRecap = await menuPage.evaluate(() => window.__recap ?? null);
+  check(
+    longRecap !== null &&
+      longRecap.lines > 40 &&
+      longRecap.maxScroll > 0 &&
+      longRecap.viewHeight > 0,
+    'long recap content is clipped and scrollable',
+    JSON.stringify(longRecap),
+  );
+  await menuPage.screenshot({ path: join(SHOTS, '10-history-long.png') });
+  const scrollStart = longRecap?.scroll ?? 0;
+  await menuPage.keyboard.press('ArrowDown');
+  await menuPage.waitForTimeout(200);
+  const longScrolled = await menuPage.evaluate(() => window.__recap ?? null);
+  check(
+    longScrolled !== null && longScrolled.scroll > scrollStart,
+    'recap scroll keys move the clipped content',
+    `scroll=${scrollStart}->${longScrolled?.scroll}`,
+  );
+  await menuPage.keyboard.press('Home');
+  await menuPage.waitForTimeout(120);
+  await menuPage.mouse.move(720, 450);
+  await menuPage.mouse.wheel(0, 240);
+  await menuPage.waitForTimeout(220);
+  const wheelScrolled = await menuPage.evaluate(() => window.__recap ?? null);
+  check(
+    wheelScrolled !== null && wheelScrolled.scroll > 0,
+    'recap wheel scroll moves the clipped content',
+    `scroll=${wheelScrolled?.scroll}`,
+  );
+  await menuPage.keyboard.press('End');
+  await menuPage.waitForTimeout(200);
+  const longEnd = await menuPage.evaluate(() => window.__recap ?? null);
+  check(
+    longEnd !== null && longEnd.scroll === longEnd.maxScroll,
+    'recap scrolls all the way to the final line',
+    JSON.stringify(longEnd),
+  );
+  await menuPage.screenshot({ path: join(SHOTS, '10b-history-long-end.png') });
   await menuPage.close();
 }

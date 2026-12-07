@@ -163,6 +163,11 @@ land in `screenshots/` (gitignored).
   underneath another one (a stale scene keeps drawing above whatever starts next).
 - `window.__codex` — the open codex page (`{ page, pageIndex, entries }`) or undefined when closed;
   set by `CodexScene` so the smoke test can assert the codex renders every entry.
+- `window.__history` — the open run archive (`{ entries, selected, detail, scroll, maxScroll, first }`)
+  or undefined when closed; set by `HistoryScene` so the smoke test can assert the log and recap viewer.
+- `window.__recap` — the open recap viewer (`{ lines, step, scroll, maxScroll, viewHeight, text }`) or
+  undefined when closed; set by `RecapView` so the smoke test can assert long recaps scroll and keep a
+  structured JSON payload.
 
 ## Style
 

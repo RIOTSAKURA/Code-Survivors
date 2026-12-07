@@ -168,6 +168,7 @@ export class GameScene extends Phaser.Scene {
     hud.hazards = { links: 0, marks: 0, breakpoints: 0, daemons: 0, empowered: 0 };
     hud.panel = null;
     hud.panelCards = 0;
+    hud.runId = `${Date.now().toString(36)}-${Math.floor(globalRng.next() * 0xffffff).toString(36)}`;
     hud.version++;
 
     game.playerX = WORLD.width / 2;

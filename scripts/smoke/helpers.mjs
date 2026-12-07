@@ -26,17 +26,20 @@ export const checkFps = (fps, label) => {
 };
 
 export const readHud = (page) => page.evaluate(() => ({ ...window.__hud }));
-const RECORD_KEY = 'code-survivors:records:v2';
+const RECORD_KEYS = ['code-survivors:records:v3', 'code-survivors:records:v2'];
 export const readRecordBook = (page) =>
-  page.evaluate((key) => {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    try {
-      return JSON.parse(raw);
-    } catch {
-      return null;
+  page.evaluate((keys) => {
+    for (const key of keys) {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      try {
+        return JSON.parse(raw);
+      } catch {
+        continue;
+      }
     }
-  }, RECORD_KEY);
+    return null;
+  }, RECORD_KEYS);
 export const findEvent = (hud, kind) => (hud.events ?? []).find((event) => event.kind === kind) ?? null;
 export const xpNeed = (level) => Math.floor(8 + level * 2 + Math.pow(level, 1.65));
 

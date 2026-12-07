@@ -196,6 +196,72 @@ export function buildRecapDocument(report: RunReport): RecapDocument {
   };
 }
 
+export interface BuildFallback {
+  weapons?: string[];
+  passives?: string[];
+  rare?: string[];
+  stats?: Record<string, number>;
+  items?: string[];
+}
+
+export function parseBuildString(build: string): BuildFallback {
+  const weapons: string[] = [];
+  const passives: string[] = [];
+  const rare: string[] = [];
+  const items: string[] = [];
+  let stats: Record<string, number> | undefined;
+  const add = (target: string[], text: string): void => {
+    for (const token of text.trim().split(/\s+/)) {
+      if (token) target.push(token);
+    }
+  };
+  for (const raw of build.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.startsWith('weapons')) add(weapons, line.slice('weapons'.length));
+    else if (line.startsWith('passive')) add(passives, line.slice('passive'.length));
+    else if (line.startsWith('rare')) add(rare, line.slice('rare'.length));
+    else if (line.startsWith('stats')) stats = parseBuildStats(line.slice('stats'.length));
+    else add(items, line);
+  }
+  if (weapons.length === 0 && passives.length === 0 && items.length > 0) {
+    const leftovers: string[] = [];
+    for (const token of items) {
+      if (WEAPON_IDS.some((id) => token.startsWith(`${WEAPON_DEFS[id].symbol}L`))) {
+        weapons.push(token);
+      } else if (PASSIVE_IDS.some((id) => token.startsWith(`${PASSIVE_DEFS[id].symbol}L`))) {
+        passives.push(token);
+      } else {
+        leftovers.push(token);
+      }
+    }
+    items.length = 0;
+    items.push(...leftovers);
+  }
+  const result: BuildFallback = {};
+  if (weapons.length > 0) result.weapons = weapons;
+  if (passives.length > 0) result.passives = passives;
+  if (rare.length > 0) result.rare = rare;
+  if (stats && Object.keys(stats).length > 0) result.stats = stats;
+  if (items.length > 0) result.items = items;
+  return result;
+}
+
+function parseBuildStats(text: string): Record<string, number> {
+  const stats: Record<string, number> = {};
+  const fields: Array<[string, RegExp]> = [
+    ['damage_mult', /dmg x([-\d.]+)/],
+    ['cooldown_mult', /cd x([-\d.]+)/],
+    ['armor', /armor ([-\d.]+)/],
+    ['speed', /speed ([-\d.]+)/],
+  ];
+  for (const [key, pattern] of fields) {
+    const match = text.match(pattern);
+    if (match) stats[key] = Number(match[1]);
+  }
+  return stats;
+}
+
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 function compactJson(value: JsonValue): string {
@@ -209,11 +275,22 @@ function compactJson(value: JsonValue): string {
   return JSON.stringify(value);
 }
 
+function hasStringList(value: JsonValue): boolean {
+  if (Array.isArray(value)) {
+    return value.length > 1 && value.every((item) => typeof item === 'string');
+  }
+  if (value !== null && typeof value === 'object') {
+    return Object.values(value).some((child) => hasStringList(child as JsonValue));
+  }
+  return false;
+}
+
 function formatJson(value: JsonValue, indent: number, maxWidth: number): string[] {
-  const pad = '  '.repeat(indent);
+  const pad = '    '.repeat(indent);
   const inline = compactJson(value);
   const composite = value !== null && typeof value === 'object';
-  if (!composite || pad.length + inline.length <= maxWidth) return [pad + inline];
+  const breakLists = hasStringList(value);
+  if (!composite || (!breakLists && pad.length + inline.length <= maxWidth)) return [pad + inline];
   if (Array.isArray(value)) {
     const lines = [`${pad}[`];
     value.forEach((child, index) => {
@@ -227,9 +304,9 @@ function formatJson(value: JsonValue, indent: number, maxWidth: number): string[
   const entries = Object.entries(value);
   const lines = [`${pad}{`];
   entries.forEach(([key, child], index) => {
-    const prefix = `${'  '.repeat(indent + 1)}${JSON.stringify(key)}: `;
+    const prefix = `${'    '.repeat(indent + 1)}${JSON.stringify(key)}: `;
     const block = formatJson(child as JsonValue, indent + 1, maxWidth);
-    block[0] = prefix + block[0].slice('  '.repeat(indent + 1).length);
+    block[0] = prefix + block[0].slice('    '.repeat(indent + 1).length);
     if (index < entries.length - 1) block[block.length - 1] += ',';
     lines.push(...block);
   });

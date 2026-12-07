@@ -183,6 +183,7 @@ export interface HudState {
   panelCards: number;
   zones: number;
   seed: number;
+  runId: string;
   orbs: number;
   enemies: number;
   items: number;
@@ -228,6 +229,7 @@ export const hud: HudState = {
   panelCards: 0,
   zones: 0,
   seed: 0,
+  runId: '',
   orbs: 0,
   enemies: 0,
   items: 0,
