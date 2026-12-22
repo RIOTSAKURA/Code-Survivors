@@ -1,25 +1,13 @@
-import { join } from 'node:path';
 import {
-  PORT,
-  SHOTS,
+  startCombat,
+  snapshot,
   check,
   play,
   readHud,
 } from './helpers.mjs';
 
-export async function testEvolutions(context, errors) {
-  const rayPage = await context.newPage();
-  await rayPage.setViewportSize({ width: 960, height: 640 });
-  rayPage.on('pageerror', (e) => errors.push(`pageerror(ray): ${e.message}`));
-  await rayPage.goto(
-    `http://localhost:${PORT}/?skip=10&evolve=ray&passives=multicore&seed=123456`,
-    { waitUntil: 'load' },
-  );
-  await rayPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await rayPage.waitForTimeout(700);
-  await rayPage.keyboard.press('Enter');
-  await rayPage.waitForFunction(() => window.__hud.choices > 0);
-  await rayPage.keyboard.press('Digit1');
+export async function testEvolutions(context) {
+  const rayPage = await startCombat(context, '?skip=10&evolve=ray&passives=multicore&seed=123456');
   const rayEvoOpened = await rayPage
     .waitForFunction(() => window.__hud.panel === 'evolution', null, { timeout: 5000 })
     .then(() => true)
@@ -46,18 +34,10 @@ export async function testEvolutions(context, errors) {
     `evo=${rayWeapon?.evolution} stacks=${maxRayStacks}`,
   );
   await rayPage.waitForTimeout(300);
-  await rayPage.screenshot({ path: join(SHOTS, '22-ray-lock.png') });
+  await snapshot(rayPage, '22-ray-lock.png');
   await rayPage.close();
 
-  const evoPage = await context.newPage();
-  await evoPage.setViewportSize({ width: 960, height: 640 });
-  evoPage.on('pageerror', (e) => errors.push(`pageerror(evo): ${e.message}`));
-  await evoPage.goto(`http://localhost:${PORT}/?skip=20&evolve=dart&seed=123456`, { waitUntil: 'load' });
-  await evoPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await evoPage.waitForTimeout(700);
-  await evoPage.keyboard.press('Enter');
-  await evoPage.waitForFunction(() => window.__hud.choices > 0);
-  await evoPage.keyboard.press('Digit1');
+  const evoPage = await startCombat(context, '?skip=20&evolve=dart&seed=123456');
   const evoOpened = await evoPage
     .waitForFunction(() => window.__hud.panel === 'evolution', null, { timeout: 5000 })
     .then(() => true)
@@ -66,7 +46,7 @@ export async function testEvolutions(context, errors) {
   check(evoOpened, 'dart reaches its evolution level and opens a branch panel', `panel=${evoPanel.panel} cards=${evoPanel.panelCards}`);
   check(evoPanel.panelCards === 2, 'evolution offers exactly two branches', `cards=${evoPanel.panelCards}`);
   await evoPage.waitForTimeout(350);
-  await evoPage.screenshot({ path: join(SHOTS, '13-evolution.png') });
+  await snapshot(evoPage, '13-evolution.png');
   if (evoOpened) await evoPage.keyboard.press('Digit1');
   await evoPage.waitForTimeout(500);
   const evolved = await readHud(evoPage);
@@ -82,15 +62,7 @@ export async function testEvolutions(context, errors) {
     ['burn/focus', '?skip=60&evolve=bomb,clone&seed=123456', 'Digit1', 'A'],
     ['chain/spread', '?skip=60&evolve=bomb,clone&seed=654321', 'Digit2', 'B'],
   ]) {
-    const branchPage = await context.newPage();
-    await branchPage.setViewportSize({ width: 960, height: 640 });
-    branchPage.on('pageerror', (e) => errors.push(`pageerror(branch ${label}): ${e.message}`));
-    await branchPage.goto(`http://localhost:${PORT}/${query}`, { waitUntil: 'load' });
-    await branchPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-    await branchPage.waitForTimeout(700);
-    await branchPage.keyboard.press('Enter');
-    await branchPage.waitForFunction(() => window.__hud.choices > 0);
-    await branchPage.keyboard.press('Digit1');
+    const branchPage = await startCombat(context, query);
     let panels = 0;
     for (let i = 0; i < 2; i++) {
       const opened = await branchPage
@@ -113,25 +85,14 @@ export async function testEvolutions(context, errors) {
     );
     await play(branchPage, 4);
     if (label === 'chain/spread') {
-      await branchPage.screenshot({ path: join(SHOTS, '16-bomb-clone.png') });
+      await snapshot(branchPage, '16-bomb-clone.png');
     }
     await branchPage.close();
   }
 }
 
-export async function testBossReward(context, errors) {
-  const rewardPage = await context.newPage();
-  await rewardPage.setViewportSize({ width: 960, height: 640 });
-  rewardPage.on('pageerror', (e) => errors.push(`pageerror(reward): ${e.message}`));
-  await rewardPage.goto(
-    `http://localhost:${PORT}/?skip=94&bossHp=0.02&passives=parallel,typesafe,memory&seed=123456`,
-    { waitUntil: 'load' },
-  );
-  await rewardPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await rewardPage.waitForTimeout(700);
-  await rewardPage.keyboard.press('Enter');
-  await rewardPage.waitForFunction(() => window.__hud.choices > 0);
-  await rewardPage.keyboard.press('Digit1');
+export async function testBossReward(context) {
+  const rewardPage = await startCombat(context, '?skip=94&bossHp=0.02&passives=parallel,typesafe,memory&seed=123456');
   let rewardSeen = null;
   const rewardDeadline = Date.now() + 60000;
   while (Date.now() < rewardDeadline) {
@@ -149,7 +110,7 @@ export async function testBossReward(context, errors) {
   check(Boolean(rewardSeen), 'boss kill opens a reward panel', `panel=${rewardSeen?.panel ?? 'none'}`);
   check(rewardSeen?.panelCards === 3, 'boss reward always offers three cards', `cards=${rewardSeen?.panelCards}`);
   await rewardPage.waitForTimeout(350);
-  await rewardPage.screenshot({ path: join(SHOTS, '15-boss-reward.png') });
+  await snapshot(rewardPage, '15-boss-reward.png');
   if (rewardSeen) {
     await rewardPage.keyboard.press('Digit1');
     await rewardPage.waitForTimeout(500);

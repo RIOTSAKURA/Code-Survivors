@@ -6,7 +6,8 @@ import { chromium } from 'playwright-core';
 import { testBosses } from './smoke/bosses.mjs';
 import { testChallenges } from './smoke/challenges.mjs';
 import { testBossReward, testEvolutions } from './smoke/evolutions.mjs';
-import { CI, DIST, PORT, check, failures } from './smoke/helpers.mjs';
+import { testQuick } from './smoke/quick.mjs';
+import { QUICK, CI, DIST, PORT, SHOTS, check, failures, readHud } from './smoke/helpers.mjs';
 import { testLoot } from './smoke/loot.mjs';
 import { testObjectives } from './smoke/objectives.mjs';
 import { testOpening } from './smoke/opening.mjs';
@@ -53,46 +54,91 @@ const launchOptions = {
 };
 const chromePath = process.env.SMOKE_BROWSER_PATH ?? CHROME_CANDIDATES.find((p) => existsSync(p));
 if (chromePath) launchOptions.executablePath = chromePath;
-else launchOptions.channel = 'chrome';
+else if (process.platform === 'linux' && !existsSync('/opt/google/chrome/chrome') && existsSync(chromium.executablePath())) {
+  launchOptions.executablePath = chromium.executablePath();
+} else launchOptions.channel = 'chrome';
 
+const startedAt = Date.now();
 await new Promise((r) => server.listen(PORT, r));
 const browser = await chromium.launch(launchOptions);
 
-const BUDGET_MS = Number(process.env.SMOKE_BUDGET_MS ?? (CI ? 7 * 60 * 1000 : 8 * 60 * 1000));
-const startedAt = Date.now();
-const watchdog = setInterval(() => {
-  if (Date.now() - startedAt < BUDGET_MS) return;
-  clearInterval(watchdog);
-  console.log(`\nSMOKE TIMED OUT after ${Math.round((Date.now() - startedAt) / 1000)}s`);
-  console.log('the suite drives a real browser; give it a quiet machine or raise SMOKE_BUDGET_MS');
-  void browser.close().catch(() => {});
+const BUDGET_MS = Number(process.env.SMOKE_BUDGET_MS ?? (QUICK ? 90000 : CI ? 420000 : 480000));
+const activeStages = new Set();
+const diagnostics = async (label) => {
+  const pages = browser.contexts().flatMap((context) => context.pages());
+  await Promise.all(pages.map(async (page, index) => {
+    console.log('LAST HUD', page.url(), await readHud(page).catch(() => null));
+    await page.screenshot({ path: join(SHOTS, `failure-${label}-${index}.png`), timeout: 3000 }).catch(() => {});
+  }));
+};
+const watchdog = setTimeout(async () => {
+  console.log(`SMOKE TIMED OUT after ${Date.now() - startedAt}ms in ${[...activeStages].join(', ')}`);
+  failures.push('smoke budget exceeded');
+  setTimeout(() => process.exit(1), 4000).unref();
+  await diagnostics('timeout');
+  await browser.close();
   server.close();
   process.exit(1);
-}, 5000);
+}, BUDGET_MS);
 watchdog.unref?.();
-console.log(`SMOKE PROFILE ${CI ? 'ci' : 'full'}`);
+console.log(`SMOKE PROFILE ${QUICK ? 'quick' : CI ? 'ci' : 'full'}`);
 
 const errors = [];
 
-try {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await testOpening(context, errors);
-  await testRecords(context, errors);
-  await testChallenges(context, errors);
-  const bossRunDied = await testBosses(context, errors);
-  if (!CI) {
-    await testEvolutions(context, errors);
-    await testObjectives(context, errors);
-    await testBossReward(context, errors);
+const newContext = async (options = {}) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
+  context.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  context.on('weberror', (event) => errors.push(event.error().message));
+  return context;
+};
+
+const stage = async (test, ...args) => {
+  const start = Date.now();
+  activeStages.add(test.name);
+  console.log(`BEGIN ${test.name}`);
+  try {
+    return await test(...args);
+  } catch (error) {
+    await diagnostics(test.name);
+    throw error;
+  } finally {
+    activeStages.delete(test.name);
+    console.log(`TIME ${test.name} ${Date.now() - start}ms`);
   }
-  await testRendering(browser, context, errors);
-  if (!CI) await testLoot(context, errors);
-  await testMenuRecords(context, errors, bossRunDied);
+};
+
+try {
+  const context = await newContext();
+  if (QUICK) {
+    await stage(testQuick, context);
+  } else {
+    await stage(testOpening, context);
+    const challenges = await newContext();
+    if (process.env.SMOKE_WORKERS === '2') {
+      await Promise.all([stage(testRecords, context), stage(testChallenges, challenges)]);
+    } else {
+      await stage(testRecords, context);
+      await stage(testChallenges, challenges);
+    }
+    await challenges.close();
+    const bossRunDied = await stage(testBosses, context);
+    if (!CI) {
+      await stage(testEvolutions, context);
+      await stage(testObjectives, context);
+      await stage(testBossReward, context);
+    }
+    await stage(testRendering, newContext, context);
+    if (!CI) await stage(testLoot, context);
+    await stage(testMenuRecords, context, bossRunDied);
+  }
 } catch (error) {
   failures.push(`exception: ${error.message}`);
   console.log(`FAIL  smoke run threw: ${error.message}`);
 } finally {
-  clearInterval(watchdog);
+  clearTimeout(watchdog);
+  console.log(`TIME total ${Date.now() - startedAt}ms`);
   if (errors.length) {
     console.log('\nbrowser errors:');
     for (const e of errors.slice(0, 20)) console.log(`  - ${e}`);

@@ -295,8 +295,20 @@ export class GameScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
+    const steps = (window as Window & { __smokeSteps?: number }).__smokeSteps;
     const game = this.session;
-    const dt = Math.min(delta / 1000, 1 / 30);
+    if (game.entrance || steps === undefined || !Number.isInteger(steps) || steps < 2 || steps > 5) {
+      this.advance(Math.min(delta / 1000, 1 / 30));
+      return;
+    }
+    for (let i = 0; i < steps; i++) {
+      this.advance(1 / 30);
+      if (game.entrance || game.paused || game.run.over || game.awaitingEndless || game.panelOpen || game.pendingVictory) break;
+    }
+  }
+
+  private advance(dt: number): void {
+    const game = this.session;
 
     if (game.run.over) {
       game.fx.update(dt);

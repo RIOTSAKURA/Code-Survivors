@@ -1,15 +1,6 @@
-import { join } from 'node:path';
-import { PORT, SHOTS, check, readHud, readRecordBook } from './helpers.mjs';
+import { PORT, snapshot, waitForMenu, check, readHud, readRecordBook } from './helpers.mjs';
 
 const SHARED_CODE = 'CS1-1a2b3c-4-0-0-1-0';
-
-async function waitForMenu(page) {
-  await page.waitForFunction(
-    () => Boolean(window.__hud) && Boolean(window.__menu),
-    null,
-    { timeout: 20000 },
-  );
-}
 
 async function chooseOpening(page) {
   await page.waitForFunction(() => window.__hud.choices > 0, null, { timeout: 10000 });
@@ -20,30 +11,16 @@ async function chooseOpening(page) {
 async function quitRun(page) {
   await page.keyboard.press('KeyP');
   await page.waitForFunction(() => window.__hud.paused, null, { timeout: 10000 });
-  await page.waitForTimeout(150);
   await page.keyboard.press('KeyQ');
   await page.waitForFunction(() => window.__hud.confirming, null, { timeout: 10000 });
-  await page.waitForTimeout(150);
   await page.keyboard.press('KeyY');
   await page.waitForFunction(() => Boolean(window.__menu), null, { timeout: 20000 });
 }
 
-async function clearChallengeHistory(page) {
-  await page.evaluate(() => {
-    const key = 'code-survivors:records:v3';
-    const book = JSON.parse(localStorage.getItem(key) ?? 'null');
-    if (!book || !Array.isArray(book.history)) return;
-    book.history = book.history.filter((entry) => !entry.challenge);
-    localStorage.setItem(key, JSON.stringify(book));
-  });
-}
-
-export async function testChallenges(context, errors) {
+export async function testChallenges(context) {
   const page = await context.newPage();
-  page.on('pageerror', (e) => errors.push(`pageerror(challenge): ${e.message}`));
   await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
   await waitForMenu(page);
-  await page.waitForTimeout(400);
   const menu = await page.evaluate(() => window.__menu ?? null);
   check(
     typeof menu?.dailyCode === 'string' && menu.dailyCode.startsWith('CS1-'),
@@ -67,7 +44,7 @@ export async function testChallenges(context, errors) {
     'daily challenge applies slot and reroll modifiers',
     `slots=${daily.weaponSlots} rerolls=${daily.rerolls}`,
   );
-  await page.screenshot({ path: join(SHOTS, '14-challenge-run.png') });
+  await snapshot(page, '14-challenge-run.png', true);
   await quitRun(page);
   const dailyBook = await readRecordBook(page);
   const dailyRecord = dailyBook?.records?.find(
@@ -81,8 +58,6 @@ export async function testChallenges(context, errors) {
     'daily challenge is archived separately from standard runs',
     JSON.stringify(dailyRecord),
   );
-  await clearChallengeHistory(page);
-  await page.waitForTimeout(200);
 
   await page.keyboard.press('KeyN');
   await page.waitForFunction(() => Boolean(window.__runconfig), null, { timeout: 5000 });
@@ -109,7 +84,7 @@ export async function testChallenges(context, errors) {
     'custom challenge editor builds a shareable code',
     JSON.stringify(setup),
   );
-  await page.screenshot({ path: join(SHOTS, '15-challenge-config.png') });
+  await snapshot(page, '15-challenge-config.png');
   await page.keyboard.press('Enter');
   await chooseOpening(page);
   const custom = await readHud(page);
@@ -129,11 +104,9 @@ export async function testChallenges(context, errors) {
     'custom challenge is archived under its code',
     JSON.stringify(customBook?.records?.map((entry) => entry.challenge)),
   );
-  await clearChallengeHistory(page);
   await page.close();
 
   const sharedPage = await context.newPage();
-  sharedPage.on('pageerror', (e) => errors.push(`pageerror(shared challenge): ${e.message}`));
   await sharedPage.goto(`http://localhost:${PORT}/?challenge=${SHARED_CODE}`, {
     waitUntil: 'load',
   });
@@ -156,6 +129,5 @@ export async function testChallenges(context, errors) {
     JSON.stringify(shared.challenge),
   );
   await quitRun(sharedPage);
-  await clearChallengeHistory(sharedPage);
   await sharedPage.close();
 }

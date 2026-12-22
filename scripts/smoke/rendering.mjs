@@ -1,8 +1,9 @@
-import { join } from 'node:path';
 import {
   CI,
   PORT,
-  SHOTS,
+  startCombat,
+  setSteps,
+  snapshot,
   check,
   checkFps,
   play,
@@ -10,39 +11,25 @@ import {
   readHud,
 } from './helpers.mjs';
 
-export async function testRendering(browser, context, errors) {
-  const shieldPage = await context.newPage();
-  shieldPage.on('pageerror', (e) => errors.push(`pageerror(shield): ${e.message}`));
-  await shieldPage.goto(`http://localhost:${PORT}/?skip=0&passives=typesafe:5&seed=123456`, {
-    waitUntil: 'load',
-  });
-  await shieldPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await shieldPage.waitForTimeout(700);
-  await shieldPage.keyboard.press('Enter');
-  await shieldPage.waitForFunction(() => window.__hud.choices > 0);
-  await shieldPage.keyboard.press('Digit1');
-  await play(shieldPage, CI ? 8 : 20, { until: (hud) => hud.shield || hud.gameOver });
-  const shieldHud = await readHud(shieldPage);
+export async function testRendering(newContext, context) {
+  const shieldPage = await startCombat(context, '?skip=0&passives=typesafe:5&seed=123456');
+  const shieldHud = await play(shieldPage, CI ? 8 : 20, { move: false, until: (hud) => hud.shield });
   check(
     shieldHud.shield === true,
     'typesafe generates a shield after the safe window',
     `shield=${shieldHud.shield} t=${shieldHud.time.toFixed(1)}s`,
   );
-  await shieldPage.screenshot({ path: join(SHOTS, '17-typesafe-shield.png') });
+  await snapshot(shieldPage, '17-typesafe-shield.png');
   await shieldPage.close();
 
-  const hidpiContext = await browser.newContext({
+  const hidpiContext = await newContext({
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: 2,
   });
   const hidpiPage = await hidpiContext.newPage();
-  hidpiPage.on('pageerror', (e) => errors.push(`pageerror(hidpi): ${e.message}`));
-  hidpiPage.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console(hidpi): ${m.text()}`);
-  });
   await hidpiPage.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
   await hidpiPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await hidpiPage.waitForTimeout(900);
+  await hidpiPage.waitForFunction(() => Boolean(window.__menu));
   const hidpi = await hidpiPage.evaluate(() => {
     const canvas = document.querySelector('canvas');
     return {
@@ -63,14 +50,17 @@ export async function testRendering(browser, context, errors) {
   );
   check(hidpi.samples === 0, 'msaa disabled in favour of supersampling', `samples=${hidpi.samples}`);
   await hidpiPage.keyboard.press('Enter');
-  await hidpiPage.waitForTimeout(CI ? 700 : 1300);
+  await hidpiPage.waitForFunction(() => window.__hud.choices > 0);
   await hidpiPage.keyboard.press('Digit1');
   await hidpiPage.keyboard.down('KeyD');
   await hidpiPage.keyboard.up('KeyD');
+  await setSteps(hidpiPage);
   await play(hidpiPage, CI ? 5 : 12, { move: false });
-  await hidpiPage.keyboard.up('KeyD');
+  await setSteps(hidpiPage, 1);
+  const before = await readHud(hidpiPage);
   const hidpiFps = await readFps(hidpiPage);
+  check((await readHud(hidpiPage)).time > before.time, 'hidpi combat advances at normal speed');
   checkFps(hidpiFps, 'frame rate healthy at dpr 2');
-  await hidpiPage.screenshot({ path: join(SHOTS, '10-hidpi.png') });
+  await snapshot(hidpiPage, '10-hidpi.png', true);
   await hidpiContext.close();
 }

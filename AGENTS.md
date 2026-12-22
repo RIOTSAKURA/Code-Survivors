@@ -10,6 +10,7 @@ Guidance for agent sessions working in this repository.
 | `npm run build` | `tsc --noEmit` + production build into `dist/` |
 | `npm run typecheck` | strict TypeScript check only |
 | `npm test` | vitest unit tests for the pure logic modules |
+| `npm run smoke:quick` | short browser check for boot, weapon selection, combat, pause, resume and quit (build first) |
 | `npm run smoke` | full end-to-end test in real Chrome (needs `npm run build` first) |
 | `npm run smoke:ci` | reduced CI smoke profile (same browser, core flows only) |
 
@@ -147,7 +148,8 @@ land in `screenshots/` (gitignored).
 - `?skip=<seconds>` — starts a run already progressed, granting the build a real run would have and
   keeping the natural boss schedule. Used by the smoke test for late-game and boss scenarios.
 - `?orbLife=<seconds>` — shortens the dropped-loot lifetime so expiry is testable in seconds.
-- `?seed=<number>` — fixes the terrain seed so a map can be reproduced.
+- `?seed=<number>` — fixes the terrain seed so a map can be reproduced. Add `&gameSeed=<number>` for a fixed combat RNG in standard runs.
+- `window.__smokeSteps` — smoke-only fixed steps per render frame (2–5). Unset by default. Use `SMOKE_REALTIME=1` to run without acceleration.
 - `?evolve=<weapons>` — starts those weapons at their evolution level and queues the branch choice (`dart`, `orbit`, `bomb`, `clone`, comma-separated).
 - `?eventNear=1` — immediately offers the compile objective.
 - `?eventCharge=<seconds>` — overrides how long the compile node takes to finish.

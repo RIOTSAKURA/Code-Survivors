@@ -2,14 +2,14 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   CI,
+  setSteps,
   DIST,
   PKG_VERSION,
   PORT,
-  SHOTS,
+  snapshot,
   check,
   checkFps,
   play,
-  playUntil,
   readFps,
   readHud,
   readRecordBook,
@@ -18,18 +18,14 @@ import {
   xpNeed,
 } from './helpers.mjs';
 
-export async function testOpening(context, errors) {
+export async function testOpening(context) {
   const page = await context.newPage();
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
 
-  await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+  await page.goto(`http://localhost:${PORT}/${CI ? '?seed=123456&gameSeed=123456' : ''}`, { waitUntil: 'load' });
   await page.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
   await page.waitForFunction(() => Boolean(window.__menu), null, { timeout: 20000 });
-  await page.waitForTimeout(1000);
-  await page.screenshot({ path: join(SHOTS, '1-menu.png') });
+  await page.waitForFunction(() => window.__menu?.marchers > 0, null, { timeout: 5000 });
+  await snapshot(page, '1-menu.png', true);
   check(
     await page.evaluate(() => !document.getElementById('boot-hint')),
     'boot completes and menu renders',
@@ -146,26 +142,26 @@ export async function testOpening(context, errors) {
   check(versionLabel?.bottomRight === true, 'version label sits in the bottom right corner');
 
   await page.keyboard.press('KeyC');
-  await page.waitForTimeout(600);
+  await page.waitForFunction(() => window.__codex?.pageIndex === 0, null, { timeout: 5000 });
   const codexWeapons = await page.evaluate(() => window.__codex ?? null);
   await page.keyboard.press('Digit2');
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => window.__codex?.pageIndex === 1, null, { timeout: 5000 });
   const codexBugs = await page.evaluate(() => window.__codex ?? null);
   await page.keyboard.press('Digit3');
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => window.__codex?.pageIndex === 2, null, { timeout: 5000 });
   const codexDrops = await page.evaluate(() => window.__codex ?? null);
   await page.keyboard.press('Digit4');
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => window.__codex?.pageIndex === 3, null, { timeout: 5000 });
   const codexZones = await page.evaluate(() => window.__codex ?? null);
   await page.keyboard.press('Digit5');
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => window.__codex?.pageIndex === 4, null, { timeout: 5000 });
   const codexEvents = await page.evaluate(() => window.__codex ?? null);
   await page.keyboard.press('Digit6');
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => window.__codex?.pageIndex === 5, null, { timeout: 5000 });
   const codexModules = await page.evaluate(() => window.__codex ?? null);
-  await page.screenshot({ path: join(SHOTS, '12-codex.png') });
+  await snapshot(page, '12-codex.png');
   await page.keyboard.press('KeyC');
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => !window.__codex && Boolean(window.__menu), null, { timeout: 5000 });
   const codexClosed = await page.evaluate(() => window.__codex ?? null);
   check(
     codexWeapons?.entries === 6 &&
@@ -180,13 +176,13 @@ export async function testOpening(context, errors) {
   check(codexClosed === null, 'codex closes back to the menu');
 
   await page.keyboard.press('KeyC');
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => window.__codex?.pageIndex === 0, null, { timeout: 5000 });
   const codexReopened = await page.evaluate(() => window.__codex ?? null);
   await page.keyboard.press('ArrowRight');
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => window.__codex?.pageIndex === 1, null, { timeout: 5000 });
   const codexPaged = await page.evaluate(() => window.__codex ?? null);
   await page.keyboard.press('KeyC');
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() => !window.__codex && Boolean(window.__menu), null, { timeout: 5000 });
   check(
     codexReopened?.entries === 6 && codexPaged?.pageIndex === 1,
     'codex opens again after closing (no stale scene state)',
@@ -195,10 +191,10 @@ export async function testOpening(context, errors) {
 
   const codexClick = await (async () => {
     await page.mouse.click(Math.floor(page.viewportSize().width / 2), Math.floor(page.viewportSize().height / 2) + 132);
-    await page.waitForTimeout(700);
+    await page.waitForFunction(() => Boolean(window.__codex), null, { timeout: 5000 });
     const active = await page.evaluate(() => window.__scenes?.() ?? []);
     await page.keyboard.press('KeyC');
-    await page.waitForTimeout(500);
+    await page.waitForFunction(() => !window.__codex && Boolean(window.__menu), null, { timeout: 5000 });
     return active;
   })();
   check(
@@ -210,12 +206,12 @@ export async function testOpening(context, errors) {
   await page.setViewportSize({ width: 960, height: 640 });
   await page.waitForTimeout(300);
   await page.keyboard.press('KeyC');
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => Boolean(window.__codex), null, { timeout: 5000 });
   await page.keyboard.press('Digit2');
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => window.__codex?.pageIndex === 1, null, { timeout: 5000 });
   const codexSmall = await page.evaluate(() => window.__codex ?? null);
   await page.keyboard.press('ArrowDown');
-  await page.waitForTimeout(200);
+  await page.waitForFunction(() => window.__codex?.scroll > 0, null, { timeout: 5000 });
   const codexScrolled = await page.evaluate(() => window.__codex ?? null);
   check(
     codexSmall?.entries === 11 && codexSmall?.maxScroll > 0,
@@ -227,20 +223,19 @@ export async function testOpening(context, errors) {
     'codex scroll keys move the list',
     `scroll=${codexSmall?.scroll} -> ${codexScrolled?.scroll}`,
   );
-  await page.screenshot({ path: join(SHOTS, '12b-codex-small.png') });
+  await snapshot(page, '12b-codex-small.png');
   await page.keyboard.press('KeyC');
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() => !window.__codex && Boolean(window.__menu), null, { timeout: 5000 });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(300);
 
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__hud.choices > 0, null, { timeout: 20000 });
-  await page.waitForTimeout(200);
   const opening = await readHud(page);
   check(opening.choices >= 1, 'opening module selection shown', `choices=${opening.choices}`);
-  await page.screenshot({ path: join(SHOTS, '2-upgrade-panel.png') });
+  await snapshot(page, '2-upgrade-panel.png');
   await page.keyboard.press('KeyR');
-  await page.waitForTimeout(350);
+  await page.waitForFunction((before) => window.__hud.rerolls < before, opening.rerolls, { timeout: 5000 });
   const rerolled = await readHud(page);
   check(
     rerolled.rerolls === opening.rerolls - 1 && rerolled.choices >= 1,
@@ -249,14 +244,16 @@ export async function testOpening(context, errors) {
   );
 
   await page.keyboard.press('Digit1');
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() => window.__hud.weapons.length === 1, null, { timeout: 5000 });
   const armed = await readHud(page);
   check(armed.weapons.length === 1, 'starting weapon equipped', `weapons=${armed.weapons.length}`);
 
+  await setSteps(page);
   await play(page, CI ? 8 : 20);
-  const leveled = await playUntil(page, (h) => h.level >= 2, CI ? 20 : 40);
+  const leveled = await play(page, CI ? 20 : 40, { move: false, until: (h) => h.level >= 2 });
+  await setSteps(page, 1);
   const mid = await settle(page);
-  await page.screenshot({ path: join(SHOTS, '3-combat.png') });
+  await snapshot(page, '3-combat.png', true);
   check(mid.time > (CI ? 5 : 8), 'simulation advances', `t=${mid.time.toFixed(1)}s`);
   check(mid.kills > (CI ? 3 : 5), 'enemies spawn and die', `kills=${mid.kills}`);
   const terrain = await page.evaluate(() => ({
@@ -296,15 +293,15 @@ export async function testOpening(context, errors) {
   const settled = await settle(page);
   check(settled.choices === 0, 'no upgrade panel left hanging');
   await page.keyboard.press('KeyP');
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() => window.__hud.paused, null, { timeout: 5000 });
   const pausedA = await readHud(page);
   await page.waitForTimeout(700);
   const pausedB = await readHud(page);
   check(pausedA.paused === true, 'pause via keyboard');
   check(Math.abs(pausedA.time - pausedB.time) < 0.05, 'clock frozen while paused');
-  await page.screenshot({ path: join(SHOTS, '4-paused.png') });
+  await snapshot(page, '4-paused.png');
   await page.keyboard.press('KeyP');
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => !window.__hud.paused, null, { timeout: 5000 });
   check((await readHud(page)).paused === false, 'resume via keyboard');
 
   const fps = await readFps(page);
@@ -312,18 +309,20 @@ export async function testOpening(context, errors) {
 
   await page.setViewportSize({ width: 900, height: 620 });
   await page.waitForTimeout(700);
-  await page.screenshot({ path: join(SHOTS, '9-resized.png') });
+  await snapshot(page, '9-resized.png');
   const resized = await readHud(page);
   check(resized.time > pausedB.time, 'survives viewport resize', `t=${resized.time.toFixed(1)}s`);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(400);
 
   const before = await readHud(page);
+  await setSteps(page);
   await play(page, CI ? 6 : 12);
+  await setSteps(page, 1);
   const after = await readHud(page);
   check(after.kills > before.kills, 'kill rate keeps rising', `${before.kills} -> ${after.kills}`);
   check(after.time > before.time, 'run still alive', `t=${after.time.toFixed(1)}s hp=${Math.round(after.hp)}`);
-  await page.screenshot({ path: join(SHOTS, '5-late-run.png') });
+  await snapshot(page, '5-late-run.png');
 
   await settle(page);
   await page.keyboard.press('KeyP');
@@ -348,7 +347,6 @@ export async function testOpening(context, errors) {
     await page.waitForTimeout(300);
     quitAsked = await askQuit();
   }
-  await page.waitForTimeout(200);
   const asked = await page.evaluate(() => ({
     confirming: window.__hud.confirming,
     inGame: !window.__menu,
@@ -358,10 +356,10 @@ export async function testOpening(context, errors) {
     'quitting from pause asks for confirmation first',
     JSON.stringify(asked),
   );
-  await page.screenshot({ path: join(SHOTS, '13-quit-confirm.png') });
+  await snapshot(page, '13-quit-confirm.png');
 
   await page.keyboard.press('KeyN');
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => !window.__hud.confirming, null, { timeout: 5000 });
   const cancelled = await page.evaluate(() => ({
     confirming: window.__hud.confirming,
     inGame: !window.__menu,
@@ -373,9 +371,9 @@ export async function testOpening(context, errors) {
   );
 
   await page.keyboard.press('KeyQ');
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => window.__hud.confirming, null, { timeout: 5000 });
   await page.keyboard.press('KeyY');
-  await page.waitForTimeout(900);
+  await page.waitForFunction(() => Boolean(window.__menu), null, { timeout: 5000 });
   const quitBook = await readRecordBook(page);
   const quitRun = quitBook?.records?.find(
     (entry) =>

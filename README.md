@@ -158,11 +158,24 @@ scripts/smoke/            开局、挑战、记录、Boss、进化、事件等�
 npm test           # 纯逻辑单测：XP 曲线、升级抽取/生效、掉落吸附、图鉴数据完整性、Boss 召唤池等
 npm run typecheck  # TypeScript 严格模式
 npm run build      # 生成 dist/
+npm run smoke:quick # 日常快速验证启动、选武器、战斗、暂停恢复和退出（需先 build）
 npm run smoke      # 用本机 Chrome headless 跑完整游戏并断言（需先 npm run build）
 npm run smoke:ci   # CI 精简档：保留启动/战斗/结算/Boss/记录等核心链路
 ```
 
 `npm run smoke` 会真实启动游戏并检查：启动 → **图鉴翻页与返回** → **战绩档案浏览与返回** → **每日/自定义挑战配置与分享码** → 开局选武器 → 击杀/升级/构筑成长 → 暂停时钟冻结 → 视口缩放 → 帧率 → 掉落规则（原地留存/移动可拾取/超时消失）→ 死亡结算与记录持久化（含挑战记录隔离）→ Boss 过场静帧、清场、召唤小怪、无掉落与二阶段弹幕，同时断言浏览器控制台零报错，并把截图写入 `screenshots/`。
+
+三档冒烟都读取最近一次构建的 `dist/`。快速档按正常游戏速度运行。CI 和完整档在部分战斗场景每个渲染帧执行 3～4 次固定步长更新，Boss 入场、暂停和 FPS 采样保持正常速度。CI 的标准开局使用固定地图和战斗种子，完整档保留随机开局。Linux 未安装系统 Chrome 时会尝试 Playwright 缓存的 Chromium。
+
+每个阶段输出 `BEGIN` 和 `TIME`（毫秒）。CI 默认保留关键截图，异常时尝试输出当前 HUD 和现场截图。可用以下方式复测。
+
+```bash
+SMOKE_REALTIME=1 npm run smoke:ci       # 关闭战斗加速
+SMOKE_SCREENSHOTS=all npm run smoke:ci  # 保存所有截图
+SMOKE_WORKERS=2 npm run smoke:ci        # 并行跑死亡记录和挑战，其他阶段仍串行
+```
+
+在软件渲染环境建议使用默认串行模式。快速档、CI 档和完整档的超时预算分别为 90 秒、7 分钟和 8 分钟，可用 `SMOKE_BUDGET_MS` 覆盖。
 
 本机烟测默认要求普通视口和 HiDPI 都达到 30 FPS。GitHub 共享 runner 使用 `smoke:ci` 精简档和 `SMOKE_PERFORMANCE=report`：记录帧率并检查动画仍在推进，但不将虚拟机帧率当作玩家设备的性能验收；启动、战斗、结算、Boss、记录等核心断言仍然有效。CI 的总测试预算为 7 分钟，失败时可在 `browser-diagnostics` 构建产物中查看日志和截图。可通过 `SMOKE_BROWSER_PATH` 指定已安装的 Chrome / Chromium 可执行文件。
 

@@ -1,24 +1,13 @@
-import { join } from 'node:path';
 import {
-  PORT,
-  SHOTS,
+  startCombat,
+  snapshot,
   check,
   findEvent,
   readHud,
 } from './helpers.mjs';
 
-export async function testObjectives(context, errors) {
-  const eventPage = await context.newPage();
-  await eventPage.setViewportSize({ width: 960, height: 640 });
-  eventPage.on('pageerror', (e) => errors.push(`pageerror(event): ${e.message}`));
-  await eventPage.goto(`http://localhost:${PORT}/?skip=30&eventNear=1&eventCharge=1.5&passives=typesafe,memory&seed=123456`, {
-    waitUntil: 'load',
-  });
-  await eventPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await eventPage.waitForTimeout(700);
-  await eventPage.keyboard.press('Enter');
-  await eventPage.waitForFunction(() => window.__hud.choices > 0);
-  await eventPage.keyboard.press('Digit1');
+export async function testObjectives(context) {
+  const eventPage = await startCombat(context, '?skip=30&eventNear=1&eventCharge=1.5&passives=typesafe,memory&seed=123456');
   await eventPage.waitForTimeout(300);
   const eventStart = await readHud(eventPage);
   const compileStart = findEvent(eventStart, 'compile');
@@ -55,7 +44,7 @@ export async function testObjectives(context, errors) {
       continue;
     }
     if (compile.active) {
-      if (!eventStarted) await eventPage.screenshot({ path: join(SHOTS, '14-compile-node.png') });
+      if (!eventStarted) await snapshot(eventPage, '14-compile-node.png', true);
       eventStarted = true;
       await eventPage.waitForTimeout(240);
       continue;
@@ -64,7 +53,7 @@ export async function testObjectives(context, errors) {
   }
   check(eventInteracted && eventStarted, 'player can interact with the compile node');
   check(eventFree, 'compile node completion grants a free module choice');
-  await eventPage.screenshot({ path: join(SHOTS, '14b-compile-complete.png') });
+  await snapshot(eventPage, '14b-compile-complete.png');
   if (eventFree) {
     await eventPage.keyboard.press('Digit1');
     await eventPage.waitForTimeout(400);
@@ -83,17 +72,7 @@ export async function testObjectives(context, errors) {
   }
   await eventPage.close();
 
-  const packetPage = await context.newPage();
-  await packetPage.setViewportSize({ width: 960, height: 640 });
-  packetPage.on('pageerror', (e) => errors.push(`pageerror(packet): ${e.message}`));
-  await packetPage.goto(`http://localhost:${PORT}/?skip=60&packetNear=1&seed=123456`, {
-    waitUntil: 'load',
-  });
-  await packetPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await packetPage.waitForTimeout(700);
-  await packetPage.keyboard.press('Enter');
-  await packetPage.waitForFunction(() => window.__hud.choices > 0);
-  await packetPage.keyboard.press('Digit1');
+  const packetPage = await startCombat(context, '?skip=60&packetNear=1&seed=123456');
   let packetEngaged = false;
   let packetEvo = false;
   let packetReward = false;
@@ -136,7 +115,7 @@ export async function testObjectives(context, errors) {
       continue;
     }
     if (packet?.active) {
-      if (!packetEngaged) await packetPage.screenshot({ path: join(SHOTS, '18-packet.png') });
+      if (!packetEngaged) await snapshot(packetPage, '18-packet.png');
       packetEngaged = true;
       packetFragments = Math.max(
         packetFragments,
@@ -207,18 +186,7 @@ export async function testObjectives(context, errors) {
   }
   await packetPage.close();
 
-  const commitPage = await context.newPage();
-  await commitPage.setViewportSize({ width: 960, height: 640 });
-  commitPage.on('pageerror', (e) => errors.push(`pageerror(commit): ${e.message}`));
-  await commitPage.goto(
-    `http://localhost:${PORT}/?skip=60&commitNear=1&commitDuration=10&commitNeed=6&seed=123456`,
-    { waitUntil: 'load' },
-  );
-  await commitPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await commitPage.waitForTimeout(700);
-  await commitPage.keyboard.press('Enter');
-  await commitPage.waitForFunction(() => window.__hud.choices > 0);
-  await commitPage.keyboard.press('Digit1');
+  const commitPage = await startCombat(context, '?skip=60&commitNear=1&commitDuration=10&commitNeed=6&seed=123456');
   let commitEngaged = false;
   let commitReward = false;
   for (let i = 0; i < 160; i++) {
@@ -231,7 +199,7 @@ export async function testObjectives(context, errors) {
       continue;
     }
     if (commit?.active) {
-      if (!commitEngaged) await commitPage.screenshot({ path: join(SHOTS, '19-commit.png') });
+      if (!commitEngaged) await snapshot(commitPage, '19-commit.png');
       commitEngaged = true;
     }
     if ((hud.rareModules ?? 0) > 0) {

@@ -1,23 +1,14 @@
-import { join } from 'node:path';
 import {
   CI,
-  PORT,
-  SHOTS,
+  startCombat,
+  snapshot,
   check,
   readHud,
   readRecordBook,
 } from './helpers.mjs';
 
-export async function testBosses(context, errors) {
-  const bossPage = await context.newPage();
-  await bossPage.setViewportSize({ width: 960, height: 640 });
-  bossPage.on('pageerror', (e) => errors.push(`pageerror(boss): ${e.message}`));
-  await bossPage.goto(`http://localhost:${PORT}/?skip=93&seed=123456&bossHp=0.35&passives=parallel,cache:3,typesafe:5`, { waitUntil: 'load' });
-  await bossPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await bossPage.waitForTimeout(700);
-  await bossPage.keyboard.press('Enter');
-  await bossPage.waitForFunction(() => window.__hud.choices > 0);
-  await bossPage.keyboard.press('Digit1');
+export async function testBosses(context) {
+  const bossPage = await startCombat(context, '?skip=93&seed=123456&bossHp=0.35&passives=parallel,cache:3,typesafe:5', 3);
   const skipped = await readHud(bossPage);
   check(skipped.level >= 5 && skipped.weapons.length >= 3, 'qa skip builds a mid run', `lvl=${skipped.level} w=${skipped.weapons.length}`);
 
@@ -119,22 +110,11 @@ export async function testBosses(context, errors) {
     `most orbs on the ground during the fight: ${maxOrbsInFight}`,
   );
   if (!reachedPhase2) console.log('SKIP  boss reaches phase 2 (see combat outcome above)');
-  await bossPage.screenshot({ path: join(SHOTS, '6-boss.png') });
+  await snapshot(bossPage, '6-boss.png', true);
   await bossPage.close();
 
   if (!CI) {
-    const boss2Page = await context.newPage();
-    await boss2Page.setViewportSize({ width: 960, height: 640 });
-    boss2Page.on('pageerror', (e) => errors.push(`pageerror(boss2): ${e.message}`));
-    await boss2Page.goto(
-      `http://localhost:${PORT}/?skip=225&bossKills=1&bossHp=0.4&evolve=orbit&passives=cache,typesafe,memory&seed=123456`,
-      { waitUntil: 'load' },
-    );
-    await boss2Page.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-    await boss2Page.waitForTimeout(700);
-    await boss2Page.keyboard.press('Enter');
-    await boss2Page.waitForFunction(() => window.__hud.choices > 0);
-    await boss2Page.keyboard.press('Digit1');
+    const boss2Page = await startCombat(context, '?skip=225&bossKills=1&bossHp=0.4&evolve=orbit&passives=cache,typesafe,memory&seed=123456');
     let boss2Seen = null;
     let weakSeen = false;
     const boss2Deadline = Date.now() + 35000;
@@ -151,22 +131,11 @@ export async function testBosses(context, errors) {
     }
     check(boss2Seen === 'TOCTOU', 'second boss rotates into the schedule', String(boss2Seen));
     check(weakSeen, 'second boss exposes a timed weak point');
-    await boss2Page.screenshot({ path: join(SHOTS, '20-toctou.png') });
+    await snapshot(boss2Page, '20-toctou.png');
     await boss2Page.close();
   }
 
-  const victoryPage = await context.newPage();
-  await victoryPage.setViewportSize({ width: 960, height: 640 });
-  victoryPage.on('pageerror', (e) => errors.push(`pageerror(victory): ${e.message}`));
-  await victoryPage.goto(
-    `http://localhost:${PORT}/?skip=374&bossKills=2&bossHp=0.02&slots=4&evolve=dart,bomb,ray,cone&passives=cache,typesafe,memory&seed=123456`,
-    { waitUntil: 'load' },
-  );
-  await victoryPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await victoryPage.waitForTimeout(700);
-  await victoryPage.keyboard.press('Enter');
-  await victoryPage.waitForFunction(() => window.__hud.choices > 0);
-  await victoryPage.keyboard.press('Digit1');
+  const victoryPage = await startCombat(context, '?skip=374&bossKills=2&bossHp=0.02&slots=4&evolve=dart,bomb,ray,cone&passives=cache,typesafe,memory&seed=123456');
   let victory = false;
   const victoryDeadline = Date.now() + (CI ? 30000 : 50000);
   while (Date.now() < victoryDeadline) {
@@ -198,7 +167,7 @@ export async function testBosses(context, errors) {
     JSON.stringify(clearRecord),
   );
   await victoryPage.waitForTimeout(600);
-  await victoryPage.screenshot({ path: join(SHOTS, '21-victory.png') });
+  await snapshot(victoryPage, '21-victory.png', true);
   if (victory) {
     const beforeEndless = await readHud(victoryPage);
     await victoryPage.keyboard.press('KeyR');

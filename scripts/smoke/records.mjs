@@ -1,24 +1,23 @@
-import { join } from 'node:path';
 import {
   CI,
+  startCombat,
   PORT,
-  SHOTS,
+  snapshot,
   check,
   readHud,
   readRecordBook,
 } from './helpers.mjs';
 
-export async function testRecords(context, errors) {
+export async function testRecords(context) {
   const skipPage = await context.newPage();
-  skipPage.on('pageerror', (e) => errors.push(`pageerror(skip): ${e.message}`));
-  await skipPage.goto(`http://localhost:${PORT}/?slots=4&seed=123456`, { waitUntil: 'load' });
+  await skipPage.goto(`http://localhost:${PORT}/?slots=4&seed=123456&gameSeed=123456`, { waitUntil: 'load' });
   await skipPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await skipPage.waitForTimeout(700);
+  await skipPage.waitForFunction(() => Boolean(window.__menu), null, { timeout: 5000 });
   await skipPage.keyboard.press('Enter');
   await skipPage.waitForFunction(() => window.__hud.choices > 0);
   const skipBefore = await readHud(skipPage);
   await skipPage.keyboard.press('KeyX');
-  await skipPage.waitForTimeout(400);
+  await skipPage.waitForFunction(() => window.__hud.choices === 0, null, { timeout: 5000 });
   const skipAfter = await readHud(skipPage);
   check(
     skipAfter.skips === skipBefore.skips - 1 &&
@@ -29,14 +28,7 @@ export async function testRecords(context, errors) {
   );
   await skipPage.close();
 
-  const deathPage = await context.newPage();
-  deathPage.on('pageerror', (e) => errors.push(`pageerror(death): ${e.message}`));
-  await deathPage.goto(`http://localhost:${PORT}/?skip=420&seed=123456`, { waitUntil: 'load' });
-  await deathPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await deathPage.waitForTimeout(700);
-  await deathPage.keyboard.press('Enter');
-  await deathPage.waitForTimeout(1400);
-  await deathPage.keyboard.press('Digit1');
+  const deathPage = await startCombat(context, '?skip=420&seed=123456&gameSeed=123456');
   let died = false;
   let themeSeen = null;
   let maxLinks = 0;
@@ -101,8 +93,8 @@ export async function testRecords(context, errors) {
     'recap reports cache uptime and rare module stats',
     parsedRecap ? `uptime=${parsedRecap.defense?.cache_uptime}` : 'missing',
   );
-  await deathPage.waitForTimeout(900);
-  await deathPage.screenshot({ path: join(SHOTS, '7-game-over.png') });
+  await deathPage.waitForFunction(() => Boolean(window.__report), null, { timeout: 5000 });
+  await snapshot(deathPage, '7-game-over.png', true);
   const deathBook = await readRecordBook(deathPage);
   const parsed = deathBook?.records?.find(
     (entry) => entry.mode === 'standard' && entry.result === 'defeat' && entry.time > 400,
@@ -110,7 +102,7 @@ export async function testRecords(context, errors) {
   check(parsed !== null, 'standard loss persisted as a survival record', JSON.stringify(parsed));
 
   await deathPage.keyboard.press('KeyQ');
-  await deathPage.waitForTimeout(800);
+  await deathPage.waitForFunction(() => Boolean(window.__menu), null, { timeout: 5000 });
   const deathQuit = await deathPage.evaluate(() => ({
     confirming: window.__hud.confirming,
     atMenu: Boolean(window.__menu),
@@ -130,26 +122,35 @@ export async function testRecords(context, errors) {
   await deathPage.close();
 }
 
-export async function testMenuRecords(context, errors, bossRunDied) {
+export async function testMenuRecords(context, bossRunDied) {
   const menuPage = await context.newPage();
-  menuPage.on('pageerror', (e) => errors.push(`pageerror(menu): ${e.message}`));
   await menuPage.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
   await menuPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await menuPage.waitForTimeout(600);
-  await menuPage.screenshot({ path: join(SHOTS, '8-menu-with-record.png') });
+  await menuPage.waitForFunction(() => Boolean(window.__menu), null, { timeout: 5000 });
+  await snapshot(menuPage, '8-menu-with-record.png');
   const best = await readRecordBook(menuPage);
   if (bossRunDied) check(Boolean(best?.records?.length), 'best run persisted to localStorage', JSON.stringify(best));
-  else console.log(`SKIP  best run persistence (run did not end)  stored=${JSON.stringify(best)}`);
+  else console.log('SKIP  best run persistence (run did not end)');
   check(
     Array.isArray(best?.history) && best.history.some((entry) => typeof entry.recap === 'string' && entry.recap.length > 0),
     'finished runs persist a browseable archive with recap JSON',
     `history=${best?.history?.length ?? 'missing'}`,
   );
-  console.log(`      local storage snapshot: ${JSON.stringify(best)}`);
+  await menuPage.evaluate(() => {
+    const key = 'code-survivors:records:v3';
+    const book = JSON.parse(localStorage.getItem(key));
+    if (book.history.length < 2) throw new Error('expected victory and defeat history before legacy fixture');
+    book.history.splice(2, 0, {
+      ...book.history[1],
+      id: 'smoke-legacy-recap',
+      recap: '',
+      build: 'weapons  ;L5/A  ()L2\npassive  >>L3  []L2',
+    });
+    localStorage.setItem(key, JSON.stringify(book));
+  });
 
   await menuPage.keyboard.press('KeyL');
   await menuPage.waitForFunction(() => Boolean(window.__history), null, { timeout: 5000 });
-  await menuPage.waitForTimeout(300);
   const archive = await menuPage.evaluate(() => window.__history ?? null);
   check(
     archive !== null && archive.entries > 0 && archive.first !== null,
@@ -161,10 +162,10 @@ export async function testMenuRecords(context, errors, bossRunDied) {
     'archive exposes the newest run summary',
     JSON.stringify(archive?.first),
   );
-  await menuPage.screenshot({ path: join(SHOTS, '9-history.png') });
+  await snapshot(menuPage, '9-history.png');
 
   await menuPage.keyboard.press('Enter');
-  await menuPage.waitForTimeout(300);
+  await menuPage.waitForFunction(() => window.__history?.detail && Boolean(window.__recap), null, { timeout: 5000 });
   const archiveDetail = await menuPage.evaluate(() => window.__history ?? null);
   check(archiveDetail?.detail === true, 'history opens the archived recap');
   const fittedRecap = await menuPage.evaluate(() => window.__recap ?? null);
@@ -174,24 +175,24 @@ export async function testMenuRecords(context, errors, bossRunDied) {
     JSON.stringify(fittedRecap),
   );
   await menuPage.keyboard.press('Escape');
-  await menuPage.waitForTimeout(150);
+  await menuPage.waitForFunction(() => window.__history?.detail === false, null, { timeout: 5000 });
   await menuPage.keyboard.press('ArrowDown');
-  await menuPage.waitForTimeout(100);
+  await menuPage.waitForFunction(() => window.__history?.selected === 1, null, { timeout: 5000 });
   await menuPage.keyboard.press('Enter');
-  await menuPage.waitForTimeout(250);
+  await menuPage.waitForFunction(() => window.__history?.detail && Boolean(window.__recap), null, { timeout: 5000 });
   const lateRecap = await menuPage.evaluate(() => window.__recap ?? null);
   check(
     lateRecap !== null && lateRecap.lines > 10 && lateRecap.maxScroll === 0,
     'late-game recap fits without clipping',
     JSON.stringify(lateRecap),
   );
-  await menuPage.screenshot({ path: join(SHOTS, '9b-history-recap.png') });
+  await snapshot(menuPage, '9b-history-recap.png');
   await menuPage.keyboard.press('Escape');
-  await menuPage.waitForTimeout(150);
+  await menuPage.waitForFunction(() => window.__history?.detail === false, null, { timeout: 5000 });
   await menuPage.keyboard.press('ArrowDown');
-  await menuPage.waitForTimeout(100);
+  await menuPage.waitForFunction(() => window.__history?.selected === 2, null, { timeout: 5000 });
   await menuPage.keyboard.press('Enter');
-  await menuPage.waitForTimeout(250);
+  await menuPage.waitForFunction(() => window.__history?.detail && Boolean(window.__recap), null, { timeout: 5000 });
   const fallbackRecap = await menuPage.evaluate(() => window.__recap ?? null);
   let fallbackJson = null;
   try {
@@ -203,17 +204,17 @@ export async function testMenuRecords(context, errors, bossRunDied) {
     fallbackJson !== null &&
       Array.isArray(fallbackJson.build?.weapons) &&
       Array.isArray(fallbackJson.build?.passives) &&
-      !fallbackJson.build.weapons.includes('weapons') &&
-      !fallbackJson.build.passives.includes('passive'),
+      fallbackJson.build.weapons.join(' ') === ';L5/A ()L2' &&
+      fallbackJson.build.passives.join(' ') === '>>L3 []L2',
     'legacy recap keeps a structured build object',
     JSON.stringify(fallbackJson?.build ?? null),
   );
   await menuPage.keyboard.press('Escape');
-  await menuPage.waitForTimeout(200);
+  await menuPage.waitForFunction(() => window.__history?.detail === false, null, { timeout: 5000 });
   const archiveList = await menuPage.evaluate(() => window.__history ?? null);
   check(archiveList?.detail === false, 'ESC returns from the recap to the log');
   await menuPage.keyboard.press('Escape');
-  await menuPage.waitForTimeout(300);
+  await menuPage.waitForFunction(() => Boolean(window.__menu), null, { timeout: 5000 });
   const archiveClosed = await menuPage.evaluate(() => ({
     menu: Boolean(window.__menu),
     scenes: window.__scenes?.() ?? [],
@@ -230,7 +231,7 @@ export async function testMenuRecords(context, errors, bossRunDied) {
 
   await menuPage.reload({ waitUntil: 'load' });
   await menuPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await menuPage.waitForTimeout(500);
+  await menuPage.waitForFunction(() => Boolean(window.__menu), null, { timeout: 5000 });
   await menuPage.keyboard.press('KeyL');
   await menuPage.waitForFunction(() => Boolean(window.__history), null, { timeout: 5000 });
   const persistedArchive = await menuPage.evaluate(() => window.__history ?? null);
@@ -277,10 +278,10 @@ export async function testMenuRecords(context, errors, bossRunDied) {
     'long recap content is clipped and scrollable',
     JSON.stringify(longRecap),
   );
-  await menuPage.screenshot({ path: join(SHOTS, '10-history-long.png') });
+  await snapshot(menuPage, '10-history-long.png');
   const scrollStart = longRecap?.scroll ?? 0;
   await menuPage.keyboard.press('ArrowDown');
-  await menuPage.waitForTimeout(200);
+  await menuPage.waitForFunction(() => window.__recap?.scroll > 0, null, { timeout: 5000 });
   const longScrolled = await menuPage.evaluate(() => window.__recap ?? null);
   check(
     longScrolled !== null && longScrolled.scroll > scrollStart,
@@ -288,10 +289,10 @@ export async function testMenuRecords(context, errors, bossRunDied) {
     `scroll=${scrollStart}->${longScrolled?.scroll}`,
   );
   await menuPage.keyboard.press('Home');
-  await menuPage.waitForTimeout(120);
+  await menuPage.waitForFunction(() => window.__recap?.scroll === 0, null, { timeout: 5000 });
   await menuPage.mouse.move(720, 450);
   await menuPage.mouse.wheel(0, 240);
-  await menuPage.waitForTimeout(220);
+  await menuPage.waitForFunction(() => window.__recap?.scroll > 0, null, { timeout: 5000 });
   const wheelScrolled = await menuPage.evaluate(() => window.__recap ?? null);
   check(
     wheelScrolled !== null && wheelScrolled.scroll > 0,
@@ -299,13 +300,13 @@ export async function testMenuRecords(context, errors, bossRunDied) {
     `scroll=${wheelScrolled?.scroll}`,
   );
   await menuPage.keyboard.press('End');
-  await menuPage.waitForTimeout(200);
+  await menuPage.waitForFunction(() => window.__recap?.scroll === window.__recap?.maxScroll, null, { timeout: 5000 });
   const longEnd = await menuPage.evaluate(() => window.__recap ?? null);
   check(
     longEnd !== null && longEnd.scroll === longEnd.maxScroll,
     'recap scrolls all the way to the final line',
     JSON.stringify(longEnd),
   );
-  await menuPage.screenshot({ path: join(SHOTS, '10b-history-long-end.png') });
+  await snapshot(menuPage, '10b-history-long-end.png');
   await menuPage.close();
 }

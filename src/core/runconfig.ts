@@ -181,7 +181,10 @@ export function readConfigFromUrl(search?: string): RunConfig | null {
     Number.isFinite(slots) ? Math.min(RUN.weaponSlots, Math.max(1, Math.floor(slots))) : RUN.weaponSlots,
     Number.isFinite(seed) && seed > 0 ? Math.floor(seed) : randomSeed(),
   );
-  if (seedRaw !== null) config.gameSeed = randomSeed();
+  if (seedRaw !== null) {
+    const gameSeed = Number(params.get('gameSeed'));
+    config.gameSeed = Number.isInteger(gameSeed) && gameSeed > 0 && gameSeed <= 0xffffffff ? gameSeed : randomSeed();
+  }
   return config;
 }
 

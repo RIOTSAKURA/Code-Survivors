@@ -1,7 +1,6 @@
-import { join } from 'node:path';
 import {
-  PORT,
-  SHOTS,
+  startCombat,
+  snapshot,
   XP_PER_KILL,
   check,
   play,
@@ -9,15 +8,8 @@ import {
   totalXp,
 } from './helpers.mjs';
 
-export async function testLoot(context, errors) {
-  const lootPage = await context.newPage();
-  lootPage.on('pageerror', (e) => errors.push(`pageerror(loot): ${e.message}`));
-  await lootPage.goto(`http://localhost:${PORT}/?skip=120&seed=123456`, { waitUntil: 'load' });
-  await lootPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await lootPage.waitForTimeout(700);
-  await lootPage.keyboard.press('Enter');
-  await lootPage.waitForTimeout(1400);
-  await lootPage.keyboard.press('Digit1');
+export async function testLoot(context) {
+  const lootPage = await startCombat(context, '?skip=120&seed=123456');
   await play(lootPage, 7, { move: false });
   const still = await readHud(lootPage);
   check(!still.gameOver, 'loot fixture survives its stand-off window', `hp=${Math.round(still.hp)}`);
@@ -31,7 +23,7 @@ export async function testLoot(context, errors) {
     'distant loot is not vacuumed into the player',
     `${still.orbs} orbs still on the ground from ${still.kills} kills`,
   );
-  await lootPage.screenshot({ path: join(SHOTS, '11-loot-on-ground.png') });
+  await snapshot(lootPage, '11-loot-on-ground.png');
 
   const sweepKeys = ['KeyD', 'KeyS', 'KeyA', 'KeyW'];
   let sweepIndex = 0;
@@ -74,14 +66,7 @@ export async function testLoot(context, errors) {
   );
   await lootPage.close();
 
-  const expiryPage = await context.newPage();
-  expiryPage.on('pageerror', (e) => errors.push(`pageerror(expiry): ${e.message}`));
-  await expiryPage.goto(`http://localhost:${PORT}/?skip=25&orbLife=3`, { waitUntil: 'load' });
-  await expiryPage.waitForFunction(() => Boolean(window.__hud), null, { timeout: 20000 });
-  await expiryPage.waitForTimeout(700);
-  await expiryPage.keyboard.press('Enter');
-  await expiryPage.waitForTimeout(1400);
-  await expiryPage.keyboard.press('Digit1');
+  const expiryPage = await startCombat(context, '?skip=25&orbLife=3');
   await play(expiryPage, 12, { move: false });
   const rateStart = await readHud(expiryPage);
   await play(expiryPage, 3, { move: false });

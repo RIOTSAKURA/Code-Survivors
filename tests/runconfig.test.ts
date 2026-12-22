@@ -64,6 +64,8 @@ describe('run config', () => {
     const fromLegacy = readConfigFromUrl('?slots=4&seed=123456');
     expect(fromLegacy).toMatchObject({ kind: 'standard', seed: 123456, slots: 4 });
     expect(typeof fromLegacy?.gameSeed).toBe('number');
+    expect(readConfigFromUrl('?seed=42&gameSeed=123')).toMatchObject({ seed: 42, gameSeed: 123 });
+    expect(readConfigFromUrl(`?challenge=${serializeConfig(CUSTOM)}&seed=42&gameSeed=123`)).toEqual(CUSTOM);
     expect(readConfigFromUrl('')).toBeNull();
   });
 
