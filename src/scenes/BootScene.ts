@@ -20,8 +20,8 @@ const ENEMY_TEXTURES: Array<[string, string, number]> = [
   ['e_deadlock', '=X=', 26],
   ['e_breakpoint', '^!', 26],
   ['e_daemon', '&', 30],
-  ['e_boss', '0xDEAD', 58],
-  ['e_boss2', '0xT0C', 54],
+  ['e_boss', '0xDEAD', 29],
+  ['e_boss2', '0xT0C', 30],
 ];
 
 const ITEM_TEXTURES: Array<[string, string, number]> = [
@@ -48,21 +48,22 @@ export class BootScene extends Phaser.Scene {
     makeDotTexture(this, 'dot', 8);
     makeZoneGlowTexture(this, 'zoneGlow');
     makeZoneRingTexture(this, 'zoneRing');
-    makeGlyphTexture(this, 'player', '</>', { size: 30, glow: 14 });
-    makeGlyphTexture(this, 'orb_0', '0', { size: 18, glow: 8 });
-    makeGlyphTexture(this, 'orb_1', '1', { size: 18, glow: 8 });
+    makeGlyphTexture(this, 'player', '</>', { size: 30, glow: 11 });
+    makeGlyphTexture(this, 'orb_0', '0', { size: 16, glow: 2 });
+    makeGlyphTexture(this, 'orb_1', '1', { size: 16, glow: 2 });
     makeGlyphTexture(this, 'proj_bullet', '*', { size: 20, glow: 8 });
     for (const [key, glyph, size] of ENEMY_TEXTURES) {
-      makeGlyphTexture(this, key, glyph, { size, glow: Math.round(size * 0.34) });
+      for (const char of glyph) makeGlyphTexture(this, 'split_' + char, char, { size: 16, glow: 2 });
+      makeGlyphTexture(this, key, glyph, { size, glow: Math.round(size * 0.18) });
     }
     for (const [key, glyph, size] of ITEM_TEXTURES) {
-      makeGlyphTexture(this, key, glyph, { size, glow: Math.round(size * 0.5) });
+      makeGlyphTexture(this, key, glyph, { size, glow: Math.round(size * 0.27) });
     }
     for (const [key, glyph, size] of WEAPON_TEXTURES) {
-      makeGlyphTexture(this, key, glyph, { size, glow: Math.round(size * 0.45) });
+      makeGlyphTexture(this, key, glyph, { size, glow: Math.round(size * 0.23) });
     }
     PARTICLE_GLYPHS.forEach((glyph, index) => {
-      makeGlyphTexture(this, particleKey(index), glyph, { size: 18, glow: 6 });
+      makeGlyphTexture(this, particleKey(index), glyph, { size: 15, glow: 2 });
     });
 
     document.getElementById('boot-hint')?.remove();

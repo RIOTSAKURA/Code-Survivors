@@ -205,8 +205,8 @@ export class RunConfigScene extends Phaser.Scene {
   }
 
   private buildRow(label: string, index: number): RowView {
-    const bg = this.add.rectangle(0, 0, 10, ROW_HEIGHT, 0x181825, 0.94).setOrigin(0);
-    bg.setStrokeStyle(1, 0x313244);
+    const bg = this.add.rectangle(0, 0, 10, ROW_HEIGHT, 0x101e30, 0.94).setOrigin(0);
+    bg.setStrokeStyle(1, 0x24364e);
     const accent = this.add.rectangle(0, 0, 4, ROW_HEIGHT, PALETTE.cyan).setOrigin(0);
     const labelText = this.add
       .text(16, ROW_HEIGHT / 2, label, {
@@ -295,8 +295,8 @@ export class RunConfigScene extends Phaser.Scene {
     this.rows.forEach((row, index) => {
       const active = index === this.selected;
       row.bg.setSize(rowWidth, ROW_HEIGHT);
-      row.bg.setFillStyle(active ? 0x1e1e2e : 0x181825, 0.94);
-      row.bg.setStrokeStyle(1, active ? PALETTE.cyan : 0x313244);
+      row.bg.setFillStyle(active ? 0x0d1522 : 0x101e30, 0.94);
+      row.bg.setStrokeStyle(1, active ? PALETTE.cyan : 0x24364e);
       row.accent.setSize(4, ROW_HEIGHT);
       row.accent.setFillStyle(active ? PALETTE.cyan : PALETTE.textDim);
       row.value.setPosition(rowWidth - 16, ROW_HEIGHT / 2);

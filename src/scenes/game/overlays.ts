@@ -213,6 +213,13 @@ export function drawBeams(scene: GameContext): void {
     if (b.kind === 'ray') {
       const cos = Math.cos(b.angle);
       const sin = Math.sin(b.angle);
+      if (game.run.evolutions.ray) {
+        for (let i = 34; i < b.length; i += 37) {
+          const x = b.x + cos * i;
+          const y = b.y + sin * i;
+          g.lineStyle(3, PALETTE.green, t).lineBetween(x - sin * 10, y + cos * 10, x + sin * 10, y - cos * 10);
+        }
+      }
       const half = b.width * 0.5 * (0.6 + 0.4 * t);
       const x1 = b.x - sin * half;
       const y1 = b.y + cos * half;
@@ -247,7 +254,13 @@ export function drawBeams(scene: GameContext): void {
         const a = b.angle - b.spread / 2 + (b.spread * i) / steps;
         points.push(new Phaser.Geom.Point(b.x + Math.cos(a) * radius, b.y + Math.sin(a) * radius));
       }
-      g.fillStyle(b.color, 0.28 * t);
+      if (game.run.evolutions.cone && b.spread < TAU - 0.1) {
+        for (let i = 1; i < steps; i++) {
+          const p = points[i];
+          g.lineStyle(2, b.color, t).lineBetween(p.x - 3, p.y + 5, p.x + 3, p.y - 5);
+        }
+      }
+      g.fillStyle(b.color, 0.18 * t);
       g.fillPoints(points, true);
       g.lineStyle(2, b.color, 0.6 * t);
       g.strokePoints(points, true);
@@ -265,7 +278,7 @@ function drawDeadlockLinks(scene: GameContext, time: number): void {
     if (!a || !b) continue;
     const armed = time >= link.armAt;
     const alpha = armed ? 0.85 : 0.3 + 0.2 * Math.abs(Math.sin(time * 18));
-    g.lineStyle(armed ? 5 : 2, PALETTE.cyan, alpha);
+    g.lineStyle(armed ? 5 : 2, 0xff799f, alpha);
     g.beginPath();
     g.moveTo(a.x, a.y);
     g.lineTo(b.x, b.y);

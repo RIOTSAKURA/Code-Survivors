@@ -10,19 +10,19 @@ export const WORLD = {
 };
 
 export const PALETTE = {
-  bg: 0x1e1e2e,
-  bgDeep: 0x181825,
-  grid: 0x2a2a3c,
-  gridMajor: 0x353548,
-  text: 0xcdd6f4,
-  textDim: 0x6c7086,
-  cyan: 0x00ffff,
-  green: 0x00ff41,
-  orange: 0xffa500,
-  red: 0xff0040,
-  purple: 0xbd5fff,
-  blue: 0x4aa8ff,
-  yellow: 0xffe066,
+  bg: 0x141925,
+  bgDeep: 0x0d1117,
+  grid: 0x222b3a,
+  gridMajor: 0x314258,
+  text: 0xe6edf3,
+  textDim: 0x8b9bb4,
+  cyan: 0x62f4ff,
+  green: 0x50e69a,
+  orange: 0xff824d,
+  red: 0xff335f,
+  purple: 0xbd8cff,
+  blue: 0x68adff,
+  yellow: 0xffd166,
   white: 0xffffff,
 };
 

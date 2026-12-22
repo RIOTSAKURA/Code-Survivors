@@ -10,7 +10,7 @@ export class PauseView {
 
   constructor(scene: Phaser.Scene, onConfirm: () => void, onCancel: () => void) {
     this.pausePanel = this.buildPausePanel(scene);
-    const bg = scene.add.rectangle(0, 0, 560, 250, 0x11111b, 0.96).setOrigin(0.5);
+    const bg = scene.add.rectangle(0, 0, 560, 250, 0x0b1524, 0.96).setOrigin(0.5);
     bg.setStrokeStyle(1, 0xffa500);
     const title = scene.add
       .text(0, -88, 'EXIT TO SHELL?', {
@@ -31,7 +31,7 @@ export class PauseView {
       .text(0, -6, '', {
         fontFamily: MONO_FONT,
         fontSize: '16px',
-        color: '#cdd6f4',
+        color: '#e6edf3',
         align: 'center',
         lineSpacing: 6,
       })
@@ -40,7 +40,7 @@ export class PauseView {
       .text(-120, 74, '[Y] 确认退出', {
         fontFamily: MONO_FONT,
         fontSize: '16px',
-        color: '#00ff41',
+        color: '#50e69a',
         fontStyle: 'bold',
       })
       .setOrigin(0.5);
@@ -48,7 +48,7 @@ export class PauseView {
       .text(120, 74, '[N] 取消', {
         fontFamily: MONO_FONT,
         fontSize: '16px',
-        color: '#7f849c',
+        color: '#9bb1c9',
         fontStyle: 'bold',
       })
       .setOrigin(0.5);
@@ -83,7 +83,7 @@ export class PauseView {
   }
 
   private buildPausePanel(scene: Phaser.Scene): Phaser.GameObjects.Container {
-    const bg = scene.add.rectangle(0, 0, 440, 200, 0x11111b, 0.9).setOrigin(0.5);
+    const bg = scene.add.rectangle(0, 0, 440, 200, 0x0b1524, 0.9).setOrigin(0.5);
     bg.setStrokeStyle(1, 0x89b4fa);
     const title = scene.add
       .text(0, -62, 'PAUSED', { fontFamily: MONO_FONT, fontSize: '26px', color: '#89b4fa', fontStyle: 'bold' })
@@ -101,7 +101,7 @@ export class PauseView {
       .text(0, 50, '', {
         fontFamily: MONO_FONT,
         fontSize: '12px',
-        color: '#ffe066',
+        color: '#ffd166',
         align: 'center',
         lineSpacing: 4,
       })

@@ -30,6 +30,17 @@ export async function testOpening(context) {
     await page.evaluate(() => !document.getElementById('boot-hint')),
     'boot completes and menu renders',
   );
+  const quality = await page.evaluate(() => window.__menu.quality);
+  const levels = new Set();
+  for (let i = 0; i < 3; i++) {
+    const before = await page.evaluate(() => window.__menu.quality);
+    await page.keyboard.press('KeyG');
+    await page.waitForFunction((old) => window.__menu.quality !== old, before);
+    levels.add(await page.evaluate(() => window.__menu.quality));
+  }
+  check(levels.size === 3 && await page.evaluate((initial) =>
+    window.__menu.quality === initial && localStorage.getItem('code-survivors:graphics') === initial, quality),
+    'graphics settings cycle through three saved levels');
   const fonts = await page.evaluate(() => {
     const ink = (family) => {
       const canvas = document.createElement('canvas');
@@ -190,7 +201,8 @@ export async function testOpening(context) {
   );
 
   const codexClick = await (async () => {
-    await page.mouse.click(Math.floor(page.viewportSize().width / 2), Math.floor(page.viewportSize().height / 2) + 132);
+    const target = await page.evaluate(() => window.__menu.codex);
+    await page.mouse.click(target.x, target.y);
     await page.waitForFunction(() => Boolean(window.__codex), null, { timeout: 5000 });
     const active = await page.evaluate(() => window.__scenes?.() ?? []);
     await page.keyboard.press('KeyC');
@@ -243,7 +255,7 @@ export async function testOpening(context) {
     `rerolls=${opening.rerolls}->${rerolled.rerolls}`,
   );
 
-  await page.keyboard.press('Digit1');
+  await page.mouse.click(page.viewportSize().width / 2 - 320, page.viewportSize().height / 2);
   await page.waitForFunction(() => window.__hud.weapons.length === 1, null, { timeout: 5000 });
   const armed = await readHud(page);
   check(armed.weapons.length === 1, 'starting weapon equipped', `weapons=${armed.weapons.length}`);

@@ -1,3 +1,5 @@
+import type { RunReport } from '../../core/state';
+import { drawSummary } from './Summary';
 import type Phaser from 'phaser';
 import { DPR, MONO_FONT, PALETTE } from '../../config';
 
@@ -19,6 +21,8 @@ interface RecapHook {
 }
 
 export class RecapView {
+  private readonly toast: Phaser.GameObjects.Text;
+  private readonly summary: Phaser.GameObjects.Container;
   private readonly dim: Phaser.GameObjects.Rectangle;
   private readonly overPanel: Phaser.GameObjects.Container;
   private readonly overBg: Phaser.GameObjects.Rectangle;
@@ -37,39 +41,40 @@ export class RecapView {
   private maxScroll = 0;
 
   constructor(private readonly scene: Phaser.Scene) {
-    this.dim = scene.add.rectangle(0, 0, 1, 1, 0x11111b, 0.72).setOrigin(0, 0).setVisible(false);
-    const bg = scene.add.rectangle(0, 0, 1280, 800, 0x11111b, 1).setOrigin(0.5);
+    this.dim = scene.add.rectangle(0, 0, 1, 1, 0x0b1524, 0.72).setOrigin(0, 0).setVisible(false);
+    this.summary = scene.add.container(0, 0).setVisible(false);
+    const bg = scene.add.rectangle(0, 0, 1280, 800, 0x0b1524, 1).setOrigin(0.5);
     bg.setStrokeStyle(1, PALETTE.red);
     this.overBg = bg;
-    const chrome = scene.add.rectangle(0, -372, 1280, 36, 0x181825, 0.98).setOrigin(0.5);
-    chrome.setStrokeStyle(1, 0x313244);
+    const chrome = scene.add.rectangle(0, -372, 1280, 36, 0x101e30, 0.98).setOrigin(0.5);
+    chrome.setStrokeStyle(1, 0x24364e);
     const fileLabel = scene.add
       .text(-600, -372, '~/code-survivors/run/recap.json', {
         fontFamily: MONO_FONT,
         fontSize: '12px',
-        color: '#7f849c',
+        color: '#9bb1c9',
       })
       .setOrigin(0, 0.5);
     const badge = scene.add
       .text(600, -372, 'JSON', {
         fontFamily: MONO_FONT,
         fontSize: '11px',
-        color: '#1e1e2e',
+        color: '#0d1522',
         fontStyle: 'bold',
       })
       .setOrigin(1, 0.5);
-    badge.setPadding(7, 2, 7, 2).setBackgroundColor('#00ffff');
+    badge.setPadding(7, 2, 7, 2).setBackgroundColor('#62f4ff');
     this.overTitle = scene.add
       .text(0, -320, 'PROCESS TERMINATED', {
         fontFamily: MONO_FONT,
         fontSize: '26px',
-        color: '#ff0040',
+        color: '#ff647c',
         fontStyle: 'bold',
       })
       .setOrigin(0.5);
     this.jsonBody = scene.add.container(0, 0);
     this.scrollTrack = scene.add
-      .rectangle(SCROLL_X, CONTENT_TOP, 4, CONTENT_HEIGHT, 0x313244, 0.9)
+      .rectangle(SCROLL_X, CONTENT_TOP, 4, CONTENT_HEIGHT, 0x24364e, 0.9)
       .setOrigin(0, 0)
       .setVisible(false);
     this.scrollThumb = scene.add
@@ -80,7 +85,7 @@ export class RecapView {
       .text(0, 368, '[R] redeploy    [C] copy JSON    [Q] quit to shell', {
         fontFamily: MONO_FONT,
         fontSize: '14px',
-        color: '#ffe066',
+        color: '#ffd166',
       })
       .setOrigin(0.5);
     this.overPanel = scene.add.container(0, 0, [
@@ -95,11 +100,21 @@ export class RecapView {
       this.overHint,
     ]);
     this.overPanel.setVisible(false);
+    this.toast = scene.add.text(0, 0, '', {
+      fontFamily: MONO_FONT, fontSize: 16, color: '#62f4ff', backgroundColor: '#0b1524', padding: { x: 16, y: 8 },
+    }).setOrigin(0.5).setAlpha(0).setResolution(DPR);
 
     this.maskShape = scene.make.graphics();
     this.jsonBody.setMask(this.maskShape.createGeometryMask());
 
     const keyboard = scene.input.keyboard;
+    keyboard?.on('keydown-TAB', (event: KeyboardEvent) => {
+      if (event.repeat || !this.dim.visible || !this.summary.length) return;
+      event.preventDefault();
+      this.summary.setVisible(!this.summary.visible);
+      this.overPanel.setVisible(!this.summary.visible);
+      this.syncHook();
+    });
     keyboard?.on('keydown-UP', () => this.scrollBy(-this.step * 3));
     keyboard?.on('keydown-DOWN', () => this.scrollBy(this.step * 3));
     keyboard?.on('keydown-PAGE_UP', () => this.scrollBy(-CONTENT_HEIGHT * 0.85));
@@ -121,7 +136,7 @@ export class RecapView {
     });
   }
 
-  show(text: string, victory: boolean, isRecord: boolean): void {
+  show(text: string, victory: boolean, isRecord: boolean, report: RunReport): void {
     this.overTitle.setText(
       victory
         ? isRecord
@@ -131,21 +146,23 @@ export class RecapView {
           ? 'NEW RECORD'
           : 'PROCESS TERMINATED',
     );
-    this.overTitle.setColor(victory || isRecord ? '#00ff41' : '#ff0040');
+    this.overTitle.setColor(victory || isRecord ? '#50e69a' : '#ff647c');
     this.overBg.setStrokeStyle(1, victory || isRecord ? PALETTE.green : PALETTE.red);
     this.hintBase = victory
       ? '[R] endless mode    [C] copy JSON    [Q] quit to shell'
       : '[R] redeploy    [C] copy JSON    [Q] quit to shell';
     this.dim.setVisible(true);
-    this.overPanel.setVisible(true);
+    this.hintBase += '    [TAB] summary';
+    this.overPanel.setVisible(false);
     this.renderRecapJson(text);
-    this.overPanel.setAlpha(0);
-    this.scene.tweens.add({ targets: this.overPanel, alpha: 1, duration: 320 });
+    drawSummary(this.scene, this.summary, report, isRecord);
+    this.summary.setVisible(true).setAlpha(0);
+    this.scene.tweens.add({ targets: this.summary, alpha: 1, duration: 220 });
   }
 
   showArchive(text: string, victory: boolean): void {
     this.overTitle.setText('RUN ARCHIVE');
-    this.overTitle.setColor(victory ? '#00ff41' : '#ff0040');
+    this.overTitle.setColor(victory ? '#50e69a' : '#ff647c');
     this.overBg.setStrokeStyle(1, victory ? PALETTE.green : PALETTE.red);
     this.hintBase = '[ESC] back to log    [C] copy JSON';
     this.dim.setVisible(true);
@@ -154,7 +171,16 @@ export class RecapView {
     this.overPanel.setAlpha(1);
   }
 
+  notify(text: string): void {
+    if (!this.dim.visible) return;
+    this.scene.tweens.killTweensOf(this.toast);
+    this.toast.setText(text).setAlpha(1);
+    this.scene.tweens.add({ targets: this.toast, alpha: 0, delay: 1000, duration: 200 });
+  }
+
   hide(): void {
+    this.toast.setAlpha(0);
+    this.summary.setVisible(false).removeAll(true);
     this.dim.setVisible(false);
     this.overPanel.setVisible(false);
     this.jsonBody.removeAll(true);
@@ -172,6 +198,8 @@ export class RecapView {
   layout(w: number, h: number): void {
     const scale = Math.min(1, (w - 24) / 1300, (h - 24) / 820);
     this.dim.setPosition(0, 0).setSize(w, h);
+    this.toast.setPosition(w / 2, h / 2 + Math.min(270, h * 0.34));
+    this.summary.setPosition(w / 2, h / 2).setScale(Math.min(1, (w - 32) / 1100, (h - 32) / 710));
     this.overPanel.setPosition(w / 2, h / 2);
     this.overPanel.setScale(scale);
     this.maskShape.clear();
@@ -205,7 +233,7 @@ export class RecapView {
         .text(x, y, String(index + 1).padStart(2, '0'), {
           fontFamily: MONO_FONT,
           fontSize: '9px',
-          color: '#45475a',
+          color: '#39516a',
         })
         .setOrigin(0, 0)
         .setResolution(DPR);
@@ -224,8 +252,8 @@ export class RecapView {
         const valueColor =
           match[2] === 'result'
             ? match[3].includes('SHIPPED')
-              ? '#00ff41'
-              : '#ff0040'
+              ? '#50e69a'
+              : '#ff647c'
             : this.jsonValueColor(match[3]);
         const value = this.scene.add
           .text(contentX + key.width + 4, y, match[3], {
@@ -239,7 +267,7 @@ export class RecapView {
         this.jsonBody.add([key, value]);
       } else {
         const trimmed = line.trim();
-        const color = /^[{}[\],]+$/.test(trimmed) ? '#585b70' : this.jsonValueColor(line);
+        const color = /^[{}[\],]+$/.test(trimmed) ? '#8599ad' : this.jsonValueColor(line);
         const content = this.scene.add
           .text(contentX, y, line, {
             fontFamily: MONO_FONT,

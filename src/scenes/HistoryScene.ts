@@ -207,7 +207,7 @@ export class HistoryScene extends Phaser.Scene {
     this.list.setMask(this.listMaskShape.createGeometryMask());
 
     this.scrollTrack = this.add
-      .rectangle(0, 0, 3, 10, 0x313244, 0.7)
+      .rectangle(0, 0, 3, 10, 0x24364e, 0.7)
       .setOrigin(0, 0)
       .setVisible(false);
     this.scrollThumb = this.add
@@ -318,8 +318,8 @@ export class HistoryScene extends Phaser.Scene {
     const height = this.rowHeight;
     const compact = this.compact;
     const color = resultColor(entry.result);
-    const bg = this.add.rectangle(0, 0, width, height, 0x181825, 0.92).setOrigin(0);
-    bg.setStrokeStyle(1, 0x313244);
+    const bg = this.add.rectangle(0, 0, width, height, 0x101e30, 0.92).setOrigin(0);
+    bg.setStrokeStyle(1, 0x24364e);
     const accent = this.add.rectangle(0, 0, 4, height, color).setOrigin(0);
     const result = this.add
       .text(compact ? 14 : 16, compact ? 10 : 8, resultLabel(entry.result), {
@@ -403,8 +403,8 @@ export class HistoryScene extends Phaser.Scene {
     this.rows.forEach((row, index) => {
       const bg = row.getData('bg') as Phaser.GameObjects.Rectangle;
       const active = index === this.selected;
-      bg.setFillStyle(active ? 0x1e1e2e : 0x181825, 0.92);
-      bg.setStrokeStyle(1, active ? PALETTE.cyan : 0x313244);
+      bg.setFillStyle(active ? 0x0d1522 : 0x101e30, 0.92);
+      bg.setStrokeStyle(1, active ? PALETTE.cyan : 0x24364e);
     });
     this.updateHook();
   }

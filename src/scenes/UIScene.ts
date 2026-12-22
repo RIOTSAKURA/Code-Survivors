@@ -1,3 +1,4 @@
+import { Loadout } from './ui/Loadout';
 import Phaser from 'phaser';
 import { MONO_FONT, PALETTE, RUN } from '../config';
 import { sfx } from '../core/audio';
@@ -38,7 +39,12 @@ export class UIScene extends Phaser.Scene {
   private xpBarFill!: Phaser.GameObjects.Rectangle;
   private hpText!: Phaser.GameObjects.Text;
   private statText!: Phaser.GameObjects.Text;
-  private loadoutText!: Phaser.GameObjects.Text;
+  private loadout!: Loadout;
+  private health!: Phaser.GameObjects.Rectangle;
+  private shade!: Phaser.GameObjects.Rectangle;
+  private bossPlate!: Phaser.GameObjects.Rectangle;
+  private bossTicks!: Phaser.GameObjects.Rectangle[];
+  private bossLoss!: Phaser.GameObjects.Rectangle;
   private zoneText!: Phaser.GameObjects.Text;
   private themeText!: Phaser.GameObjects.Text;
   private focusText!: Phaser.GameObjects.Text;
@@ -71,7 +77,6 @@ export class UIScene extends Phaser.Scene {
 
   private bannerTimer = 0;
   private vignetteAlpha = -1;
-  private cachedLoadout = '';
   private cachedHp = '';
   private cachedStats = '';
   private cachedTimer = '';
@@ -95,7 +100,11 @@ export class UIScene extends Phaser.Scene {
     this.xpBarBg = this.add.rectangle(0, 0, 10, 5, 0x313244).setOrigin(0);
     this.xpBarFill = this.add.rectangle(0, 0, 0, 5, PALETTE.green).setOrigin(0);
 
-    this.hpText = this.add.text(16, 16, '', {
+    this.cachedHp = this.cachedStats = this.cachedTimer = this.cachedPassive = '';
+    this.cachedObjective = this.cachedTheme = this.cachedChallenge = this.cachedFocus = '';
+    this.add.rectangle(16, 36, 167, 5, 0x283d50).setOrigin(0);
+    this.health = this.add.rectangle(16, 36, 167, 5, PALETTE.green).setOrigin(0);
+    this.hpText = this.add.text(16, 12, '', {
       fontFamily: MONO_FONT,
       fontSize: '18px',
       color: '#cdd6f4',
@@ -106,38 +115,33 @@ export class UIScene extends Phaser.Scene {
       fontSize: '15px',
       color: '#a6adc8',
     });
-    this.loadoutText = this.add.text(16, 66, '', {
+    this.loadout = new Loadout(this);
+    this.zoneText = this.add.text(16, 139, '', {
       fontFamily: MONO_FONT,
       fontSize: '13px',
-      color: '#7f849c',
-      lineSpacing: 4,
-    });
-    this.zoneText = this.add.text(16, 112, '', {
-      fontFamily: MONO_FONT,
-      fontSize: '13px',
-      color: '#00ff41',
+      color: '#50e69a',
     });
     this.zoneText.setVisible(false);
-    this.passiveText = this.add.text(16, 134, '', {
+    this.passiveText = this.add.text(16, 159, '', {
       fontFamily: MONO_FONT,
       fontSize: '13px',
       color: '#a6adc8',
     });
     this.passiveText.setVisible(false);
-    this.themeText = this.add.text(16, 156, '', {
+    this.themeText = this.add.text(16, 179, '', {
       fontFamily: MONO_FONT,
       fontSize: '13px',
       color: '#ffa500',
       fontStyle: 'bold',
     });
     this.themeText.setVisible(false);
-    this.focusText = this.add.text(16, 178, '', {
+    this.focusText = this.add.text(16, 199, '', {
       fontFamily: MONO_FONT,
       fontSize: '13px',
       color: '#ffe066',
     });
     this.focusText.setVisible(false);
-    this.challengeText = this.add.text(16, 200, '', {
+    this.challengeText = this.add.text(16, 219, '', {
       fontFamily: MONO_FONT,
       fontSize: '13px',
       color: '#ffe066',
@@ -153,24 +157,27 @@ export class UIScene extends Phaser.Scene {
       .text(0, 0, 'WASD move   E interact   F focus   P pause   M mute', {
         fontFamily: MONO_FONT,
         fontSize: '13px',
-        color: '#585b70',
+        color: '#91a6bf',
       })
       .setOrigin(0.5, 1);
 
+    this.bossPlate = this.add.rectangle(0, 0, 486, 58, 0x07111e, 0.92).setVisible(false);
     this.bossBarBg = this.add.rectangle(0, 0, 460, 14, 0x2b1a24).setOrigin(0.5).setVisible(false);
     this.bossBarBg.setStrokeStyle(1, PALETTE.red);
+    this.bossLoss = this.add.rectangle(0, 0, 0, 14, 0xffb58a).setOrigin(0, 0.5).setVisible(false);
     this.bossBarFill = this.add.rectangle(0, 0, 460, 14, PALETTE.red).setOrigin(0, 0.5).setVisible(false);
+    this.bossTicks = [0.33, 0.66].map(() => this.add.rectangle(0, 0, 3, 14, 0x151522).setVisible(false));
     this.bossName = this.add
       .text(0, 0, '', { fontFamily: MONO_FONT, fontSize: '14px', color: '#ff2d55', fontStyle: 'bold' })
       .setOrigin(0.5, 1)
       .setVisible(false);
 
     this.bannerText = this.add
-      .text(0, 0, '', { fontFamily: MONO_FONT, fontSize: '26px', color: '#00ffff', fontStyle: 'bold' })
+      .text(0, 0, '', { fontFamily: MONO_FONT, fontSize: '26px', color: '#62f4ff', fontStyle: 'bold' })
       .setOrigin(0.5)
       .setAlpha(0);
     this.bannerSub = this.add
-      .text(0, 0, '', { fontFamily: MONO_FONT, fontSize: '14px', color: '#7f849c' })
+      .text(0, 0, '', { fontFamily: MONO_FONT, fontSize: '14px', color: '#9bb1c9' })
       .setOrigin(0.5)
       .setAlpha(0);
 
@@ -223,20 +230,23 @@ export class UIScene extends Phaser.Scene {
       .text(0, 0, '▸ upgrade_available.rs — choose 1 of 3', {
         fontFamily: MONO_FONT,
         fontSize: '16px',
-        color: '#00ff41',
+        color: '#50e69a',
       })
       .setOrigin(0.5, 0);
     const footer = this.add
       .text(0, 0, PANEL_FOOTER, {
         fontFamily: MONO_FONT,
         fontSize: '13px',
-        color: '#7f849c',
+        color: '#9bb1c9',
       })
       .setOrigin(0.5, 1);
     this.panelHeader = header;
     this.panelFooter = footer;
     this.cards = [0, 1, 2].map((i) => new CardView(this, i, (index) => this.pick(index)));
-    this.panel = this.add.container(0, 0, [header, footer, ...this.cards.map((c) => c.container)]);
+    this.shade = this.add.rectangle(0, 0, 1, 1, 0x050b16, 0.79);
+    header.setFontSize(21).setFontStyle('bold');
+    footer.setFontSize(15);
+    this.panel = this.add.container(0, 0, [this.shade, header, footer, ...this.cards.map((c) => c.container)]);
     this.panel.setVisible(false);
   }
 
@@ -412,13 +422,15 @@ export class UIScene extends Phaser.Scene {
   }
 
   private showBanner(payload: BannerPayload): void {
+    if (this.panel.visible || this.overVisible) return;
+    this.tweens.killTweensOf([this.bannerText, this.bannerSub]);
     const fatal = payload.text.includes('FATAL');
     const emphasis = payload.emphasis ?? fatal;
     this.bannerText.setText(payload.text);
     this.bannerSub.setText(payload.sub);
     this.bannerText.setFontSize(emphasis ? 38 : 26);
     this.bannerSub.setFontSize(emphasis ? 16 : 14);
-    this.bannerText.setColor(payload.color ?? (fatal ? '#ff0040' : '#00ffff'));
+    this.bannerText.setColor(payload.color ?? (fatal ? '#ff647c' : '#62f4ff'));
     this.bannerTimer = (payload.ms ?? 1200) / 1000;
     this.bannerText.setAlpha(1);
     this.bannerSub.setAlpha(1);
@@ -447,7 +459,7 @@ export class UIScene extends Phaser.Scene {
     this.bannerText.setAlpha(0);
     this.bannerSub.setAlpha(0);
     const json = recapJsonText(payload, 120);
-    this.recap.show(json, victory, isRecord);
+    this.recap.show(json, victory, isRecord, payload);
     appendHistory({
       ...record,
       id: `${hud.runId}:${record.mode}:${record.result}`,
@@ -471,9 +483,9 @@ export class UIScene extends Phaser.Scene {
     const text = reportText(this.report);
     try {
       await navigator.clipboard.writeText(text);
-      this.showBanner({ text: 'recap copied', sub: 'paste it anywhere to share the build', ms: 1100 });
+      this.recap.notify('JSON copied');
     } catch {
-      this.showBanner({ text: 'clipboard blocked', sub: 'screenshot the panel instead', ms: 1100 });
+      this.recap.notify('Clipboard blocked');
     }
   }
 
@@ -493,45 +505,31 @@ export class UIScene extends Phaser.Scene {
 
     if (hud.damageFlash > 0) hud.damageFlash = Math.max(0, hud.damageFlash - dt * 2.6);
 
-    const hpText =
-      hud.hp <= 0
-        ? 'HP: ░░░░░░░░░░ DEAD'
-        : `HP: ${'█'.repeat(Math.round((hud.hp / hud.maxHp) * 10)).padEnd(10, '░')} ${Math.round(
-            (hud.hp / hud.maxHp) * 100,
-          )}%`;
+    const hpText = `HP   ${Math.ceil(hud.hp)} / ${hud.maxHp}`;
+    this.health.width = 167 * Phaser.Math.Clamp(hud.hp / hud.maxHp, 0, 1);
+    this.health.setFillStyle(hud.hp / hud.maxHp < 0.3 ? PALETTE.red : PALETTE.green);
     if (hpText !== this.cachedHp) {
       this.cachedHp = hpText;
       this.hpText.setText(hpText);
       const ratio = hud.hp / hud.maxHp;
-      this.hpText.setColor(ratio > 0.6 ? '#00ff41' : ratio > 0.3 ? '#ffe066' : '#ff0040');
+      this.hpText.setColor(ratio > 0.6 ? '#50e69a' : ratio > 0.3 ? '#ffe066' : '#ff647c');
     }
 
-    const stats = `LVL: ${hud.level}   XP: ${Math.floor(hud.xp)}/${hud.xpNeed}   KILLS: ${hud.kills}`;
+    const stats = `LVL: ${hud.level}   XP: ${Math.floor(hud.xp)}/${hud.xpNeed}`;
     if (stats !== this.cachedStats) {
       this.cachedStats = stats;
       this.statText.setText(stats);
     }
 
-    const loadout = [
-      `weapons ${
-        hud.weapons
-          .map((w) => `${w.symbol}L${w.level}${w.max ? '*' : ''}${w.evolution ? `/${w.evolution}` : ''}`)
-          .join(' ') || '—'
-      }`,
-      `passive ${hud.passives.map((p) => `${p.symbol}L${p.level}${p.max ? '*' : ''}`).join(' ') || '—'}`,
-    ].join('\n');
-    if (loadout !== this.cachedLoadout) {
-      this.cachedLoadout = loadout;
-      this.loadoutText.setText(loadout);
-    }
-
+    this.loadout.update(viewWidth(this.cameras.main));
+    this.hintText.setVisible(hud.time < 22 && !hud.boss && !this.panel.visible);
     if (hud.zone) {
       const percent = Math.round(hud.zone.charge * 100);
       this.zoneText.setVisible(true);
       this.zoneText.setText(
         `◈ ${hud.zone.label} ${hud.zone.name} ${hud.zone.good ? percent : ''}%`.replace(' %', '%'),
       );
-      this.zoneText.setColor(hud.zone.good ? (hud.zone.charge > 0.4 ? '#00ff41' : '#7f849c') : '#ffa500');
+      this.zoneText.setColor(hud.zone.good ? (hud.zone.charge > 0.4 ? '#50e69a' : '#9bb1c9') : '#ffa500');
     } else {
       this.zoneText.setVisible(false);
     }
@@ -613,13 +611,17 @@ export class UIScene extends Phaser.Scene {
       this.cachedTimer = timer;
       this.timerText.setText(timer);
     }
-    this.killsText.setText(`kills ${hud.kills}`);
+    this.killsText.setText(`KILLS  ${hud.kills}`);
 
     const xpRatio = Math.max(0, Math.min(1, hud.xp / Math.max(1, hud.xpNeed)));
     this.xpBarFill.width = viewWidth(this.cameras.main) * xpRatio;
 
     this.pauseView.setPaused(hud.paused && !this.overVisible && !hud.gameOver && !hud.confirming);
 
+    const active = Boolean(hud.boss && !this.overVisible);
+    this.bossPlate.setVisible(active);
+    this.bossLoss.setVisible(active);
+    this.bossTicks.forEach((tick) => tick.setVisible(active));
     if (hud.boss && !this.overVisible) {
       const ratio = Math.max(0, hud.boss.hp / hud.boss.maxHp);
       this.bossBarBg.setVisible(true);
@@ -629,6 +631,8 @@ export class UIScene extends Phaser.Scene {
         `${hud.boss.name}  ·  PHASE ${hud.boss.phase}${hud.boss.weak ? '  ·  WEAK POINT' : ''}`,
       );
       this.bossBarFill.width = 458 * ratio;
+      this.bossLoss.width = Math.max(this.bossBarFill.width, this.bossLoss.width - dt * 100);
+      this.bossBarFill.setFillStyle(hud.boss.weak ? PALETTE.yellow : PALETTE.red);
     } else {
       this.bossBarBg.setVisible(false);
       this.bossBarFill.setVisible(false);
@@ -675,24 +679,34 @@ export class UIScene extends Phaser.Scene {
     this.killsText.setPosition(w - 18, 22);
     this.hintText.setPosition(w / 2, h - 10);
 
-    const cardTotal = CARD_H * 3 + CARD_GAP * 2;
-    const panelTop = h / 2 - cardTotal / 2;
-    this.panelHeader.setPosition(w / 2, panelTop - 42);
-    this.panelFooter.setPosition(w / 2, panelTop + cardTotal + 36);
+    const wide = w >= 1000 && h >= 570;
+    const count = this.cards.filter((card) => card.container.visible).length;
+    const total = wide ? 344 : CARD_H * count + CARD_GAP * (count - 1);
+    const scale = Math.min(1, (w - 36) / (wide ? 960 : CARD_W), (h - 32) / (total + 130));
+    this.panel.setPosition(w / 2, h / 2).setScale(scale);
+    this.shade.setSize(w / scale + 4, h / scale + 4);
+    this.panelHeader.setPosition(0, -total / 2 - 58);
+    this.panelFooter.setPosition(0, total / 2 + 54);
     this.cards.forEach((card, i) => {
-      card.setPosition(w / 2 - CARD_W / 2, panelTop + i * (CARD_H + CARD_GAP));
+      card.layout(wide ? (i - count / 2) * 320 + 10 : -CARD_W / 2, -total / 2 + (wide ? 0 : i * (CARD_H + CARD_GAP)), wide);
     });
-    this.panel.setPosition(0, 0);
 
     this.recap.layout(w, h);
     this.pauseView.layout(w, h);
-    this.bannerText.setPosition(w / 2, h * 0.2);
-    this.bannerSub.setPosition(w / 2, h * 0.2 + 30);
+    this.bannerText.setPosition(w / 2, Math.max(151, h * 0.2));
+    this.bannerSub.setPosition(w / 2, Math.max(151, h * 0.2) + 30);
 
-    const bossY = h - 74;
-    this.bossBarBg.setPosition(w / 2, bossY);
-    this.bossBarFill.setPosition(w / 2 - 229, bossY);
-    this.bossName.setPosition(w / 2, bossY - 10);
+    const bossY = w < 930 ? 162 : 91;
+    const bossX = w < 930 ? Math.max(w / 2, w - 150) : w / 2;
+    const bossScale = Math.min(1, Math.max(0.48, (w - 690) / 486));
+    for (const part of [this.bossBarBg, this.bossPlate, this.bossBarFill, this.bossLoss]) part.setScale(bossScale, 1);
+    this.bossName.setScale(Math.max(0.78, bossScale));
+    this.bossPlate.setPosition(bossX, bossY - 12);
+    this.bossLoss.setPosition(bossX - 229 * bossScale, bossY);
+    this.bossTicks.forEach((tick, i) => tick.setPosition(bossX + (-229 + 458 * 0.33 * (i + 1)) * bossScale, bossY));
+    this.bossBarBg.setPosition(bossX, bossY);
+    this.bossBarFill.setPosition(bossX - 229 * bossScale, bossY);
+    this.bossName.setPosition(bossX, bossY - 10);
 
     const objectiveScale = Math.min(1, Math.max(0.6, (w - 32) / 560));
     this.objectivePanel.setScale(objectiveScale);

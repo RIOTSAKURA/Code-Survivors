@@ -135,7 +135,7 @@ export class CodexScene extends Phaser.Scene {
     this.list.setMask(this.listMaskShape.createGeometryMask());
 
     this.scrollTrack = this.add
-      .rectangle(0, 0, 3, 10, 0x313244, 0.7)
+      .rectangle(0, 0, 3, 10, 0x24364e, 0.7)
       .setOrigin(0, 0)
       .setVisible(false);
     this.scrollThumb = this.add
@@ -291,8 +291,8 @@ export class CodexScene extends Phaser.Scene {
 
   private buildRow(): Phaser.GameObjects.Container {
     const height = this.rowHeight;
-    const bg = this.add.rectangle(0, 0, this.rowWidth, height, 0x181825, 0.92).setOrigin(0);
-    bg.setStrokeStyle(1, 0x313244);
+    const bg = this.add.rectangle(0, 0, this.rowWidth, height, 0x101e30, 0.92).setOrigin(0);
+    bg.setStrokeStyle(1, 0x24364e);
     const accent = this.add.rectangle(0, 0, 4, height, PALETTE.cyan).setOrigin(0);
     const symbol = this.add
       .text(52, height / 2, '', {

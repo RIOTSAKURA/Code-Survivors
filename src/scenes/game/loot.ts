@@ -214,7 +214,7 @@ export function dropOrbs(scene: GameContext, x: number, y: number, value: number
     const speed = game.rng.range(40, 115);
     const sprite = game.images.acquire();
     sprite.setTexture(game.rng.chance(0.5) ? 'orb_0' : 'orb_1');
-    sprite.setTint(tier.big ? PALETTE.cyan : PALETTE.green);
+    sprite.setTint(tier.big ? 0xb5ff9c : PALETTE.green);
     sprite.setDepth(DEPTH.orb);
     sprite.setScale((tier.big ? 1.35 : 1) * TEX_SCALE);
     sprite.setPosition(x, y);

@@ -60,8 +60,8 @@ export function updatePlayer(scene: GameContext, dt: number): void {
   game.playerSprite.setRotation(Math.sin(game.run.time * 2.4) * 0.05);
   game.rangeGraphics.setPosition(game.playerX, game.playerY);
   const hurt = game.invulnUntil > game.run.time;
-  game.playerSprite.setAlpha(hurt ? 0.45 + 0.4 * Math.sin(game.run.time * 40) : 1);
-  game.playerSprite.setTint(hurt ? PALETTE.red : PALETTE.cyan);
+  game.playerSprite.setAlpha(hurt ? 0.86 + 0.14 * Math.sin(game.run.time * 23) : 1);
+  game.playerSprite.setTint(hurt ? PALETTE.white : PALETTE.cyan);
   const scale = 1 + Math.sin(game.run.time * 3.2) * 0.03;
   game.playerSprite.setScale(scale * TEX_SCALE);
   if (game.shieldSprite) {
@@ -233,6 +233,7 @@ function breakShield(scene: GameContext): void {
   game.reflectShieldActive = false;
   game.lastDamageAt = game.run.time;
   game.fx.burst(game.playerX, game.playerY, PALETTE.white, 20, 260, 0.55, 0.9);
+  game.fx.wave(game.playerX, game.playerY, PALETTE.cyan, 76, true);
   game.fx.text(game.playerX, game.playerY - 34, 'TYPE SAFE', '#cdd6f4', 16);
   scene.cameras.main.flash(120, 205, 214, 244, false);
   bus.emit('sfx', 'hit');

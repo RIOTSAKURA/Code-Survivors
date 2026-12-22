@@ -145,6 +145,8 @@ export function killEnemy(scene: GameContext, e: Enemy, dropLoot = true): void {
   }
   game.run.kills += 1;
   const def = ENEMY_DEFS[e.type];
+  game.fx.split(e.x, e.y, e.glyph, e.color);
+  if (e.boss || e.elite) game.fx.wave(e.x, e.y, e.color, e.boss ? 230 : 68);
   game.fx.burst(e.x, e.y, e.color, e.boss ? 44 : e.elite ? 14 : 8, e.boss ? 380 : 200, 0.6, e.boss ? 1.3 : 0.75);
   if (dropLoot && !e.summoned) {
     dropOrbs(scene, e.x, e.y, e.xp, e.boss);
@@ -161,7 +163,7 @@ export function killEnemy(scene: GameContext, e: Enemy, dropLoot = true): void {
     game.nextBossAt = Math.max(game.nextBossAt, game.run.time + COMBAT.recovery);
     calmHazards(scene, COMBAT.hazardCalm);
     scene.cameras.main.shake(500, 0.012);
-    bus.emit(EV.banner, { text: 'CORE DUMPED', sub: `${def.name} terminated`, ms: 1600 });
+    bus.emit(EV.banner, { text: `> kill -9 ${def.name}`, sub: '✓ terminated    /    memory released', ms: 1600 });
     game.pendingRewards = rollBossRewards(game.run, game.rng, game.pendingEvolutions);
     game.rewardSource = 'boss';
     game.choosing = true;

@@ -1,3 +1,4 @@
+import { graphics } from '../core/quality';
 import Phaser from 'phaser';
 import { DEPTH, MONO_FONT, TEX_SCALE } from '../config';
 import { ImagePool, TextPool } from '../core/pool';
@@ -13,15 +14,18 @@ interface Floater {
   vx: number;
 }
 
-const MAX_PARTICLES = 900;
+const limits = [140, 430, 900];
 
 export class Fx {
   private particles: Particle[] = [];
   private floaters: Floater[] = [];
+  private readonly waves: { x: number; y: number; color: number; radius: number; age: number; hex: boolean }[] = [];
+  private readonly rings: Phaser.GameObjects.Graphics;
   private images: ImagePool;
   private texts: TextPool;
 
   constructor(scene: Phaser.Scene, pool: { images?: number; texts?: number } = {}) {
+    this.rings = scene.add.graphics().setDepth(DEPTH.beam - 1);
     this.images = new ImagePool(scene, pool.images ?? 1100, DEPTH.particle, Phaser.BlendModes.ADD);
     this.texts = new TextPool(
       scene,
@@ -40,11 +44,12 @@ export class Fx {
     life: number,
     size: number,
     drag = 0.9,
+    texture?: string,
   ): void {
-    if (this.particles.length >= MAX_PARTICLES) return;
+    if (this.particles.length >= limits[graphics.level]) return;
     const glyphIndex = rng.int(0, PARTICLE_GLYPHS.length - 1);
     const sprite = this.images.acquire();
-    sprite.setTexture(particleKey(glyphIndex));
+    sprite.setTexture(texture ?? particleKey(glyphIndex));
     sprite.setPosition(x, y);
     sprite.setTint(color);
     sprite.setScale(size * TEX_SCALE);
@@ -66,8 +71,20 @@ export class Fx {
     });
   }
 
+  split(x: number, y: number, word: string, color: number): void {
+    if (!graphics.level || this.particles.length > 260) return;
+    for (let i = 0; i < word.length; i++) {
+      const offset = i - (word.length - 1) / 2;
+      this.spawnParticle(x + offset * 10, y, offset * 60, i % 2 ? 65 : -65, color, 0.42, 0.9, 0.94, 'split_' + word[i]);
+    }
+  }
+
+  wave(x: number, y: number, color: number, radius: number, hex = false): void {
+    if (this.waves.length < 14) this.waves.push({ x, y, color, radius, age: 0, hex });
+  }
+
   burst(x: number, y: number, color: number, count: number, speed = 150, life = 0.5, size = 0.7): void {
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count * [0.32, 0.65, 1][graphics.level]; i++) {
       const angle = rng.range(0, Math.PI * 2);
       const sp = rng.range(speed * 0.35, speed);
       this.spawnParticle(
@@ -87,7 +104,7 @@ export class Fx {
   }
 
   sparks(x: number, y: number, color: number, count = 4): void {
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count * [0.32, 0.65, 1][graphics.level]; i++) {
       const angle = rng.range(0, Math.PI * 2);
       const sp = rng.range(60, 210);
       this.spawnParticle(x, y, Math.cos(angle) * sp, Math.sin(angle) * sp, color, 0.3, 0.55, 0.8);
@@ -113,6 +130,24 @@ export class Fx {
   }
 
   update(dt: number): void {
+    this.rings.clear();
+    for (let i = this.waves.length - 1; i >= 0; i--) {
+      const wave = this.waves[i];
+      wave.age += dt * 1.8;
+      if (wave.age >= 1) {
+        this.waves.splice(i, 1);
+        continue;
+      }
+      const r = wave.radius * (1 - (1 - wave.age) ** 3);
+      this.rings.lineStyle(3, wave.color, 1 - wave.age);
+      if (wave.hex) {
+        for (let j = 0; j < 6; j++) {
+          const a = j * Math.PI / 3;
+          this.rings.lineBetween(wave.x + r * Math.cos(a), wave.y + r * Math.sin(a),
+            wave.x + r * Math.cos(a + 0.78), wave.y + r * Math.sin(a + 0.78));
+        }
+      } else this.rings.strokeCircle(wave.x, wave.y, r);
+    }
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
@@ -122,6 +157,9 @@ export class Fx {
         const last = this.particles.pop()!;
         if (i < this.particles.length) this.particles[i] = last;
         continue;
+      }
+      if (p.life < 0.22 && p.sprite.texture.key.startsWith('split_')) {
+        p.sprite.setTexture(particleKey(i % 2));
       }
       const drag = Math.pow(p.drag, dt * 60);
       p.vx *= drag;

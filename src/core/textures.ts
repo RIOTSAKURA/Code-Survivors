@@ -46,7 +46,7 @@ export function makeGlyphTexture(
   if (scene.textures.exists(key)) return;
   const size = Math.round((options.size ?? 26) * DPR);
   const glow = Math.round((options.glow ?? Math.round(size * 0.45)) * DPR);
-  const glowAlpha = options.glowAlpha ?? 0.9;
+  const glowAlpha = options.glowAlpha ?? 0.62;
   const weight = options.weight ?? 700;
   const color = options.color ?? '#ffffff';
   const pad = glow + 6;
@@ -69,9 +69,11 @@ export function makeGlyphTexture(
   ctx.shadowBlur = glow;
   const cx = canvas.width / 2;
   const cy = canvas.height / 2;
-  ctx.fillText(text, cx, cy);
-  ctx.fillText(text, cx, cy);
-  ctx.shadowBlur = glow * 0.45;
+  if (key === 'player') {
+    ctx.lineWidth = 5 * DPR;
+    ctx.strokeStyle = '#051322';
+    ctx.strokeText(text, cx, cy);
+  }
   ctx.fillText(text, cx, cy);
   ctx.shadowBlur = 0;
   ctx.fillText(text, cx, cy);
@@ -134,10 +136,10 @@ export function makeGridTexture(scene: Phaser.Scene, key: string, step: number, 
   canvas.width = step * major;
   canvas.height = step * major;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#1a1a28';
+  ctx.fillStyle = '#0b1320';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.strokeStyle = '#24243a';
+  ctx.strokeStyle = '#152232';
   ctx.lineWidth = 1;
   for (let x = 0; x <= canvas.width; x += step) {
     ctx.beginPath();
@@ -152,7 +154,7 @@ export function makeGridTexture(scene: Phaser.Scene, key: string, step: number, 
     ctx.stroke();
   }
 
-  ctx.strokeStyle = '#2e2e46';
+  ctx.strokeStyle = '#1c3041';
   ctx.lineWidth = 1;
   for (let x = 0; x <= canvas.width; x += step * major) {
     ctx.beginPath();

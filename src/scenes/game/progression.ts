@@ -245,6 +245,7 @@ export function applyChoice(scene: GameContext, index: number): void {
   }
   if (index < 0 || index >= game.pendingChoices.length) return;
   const id = game.pendingChoices[index];
+  game.fx.wave(game.playerX, game.playerY, PALETTE.cyan, 82);
   applyUpgrade(game.run, id);
   if (game.panelSource === 'level') game.run.pendingLevels = Math.max(0, game.run.pendingLevels - 1);
   else game.pendingFree = Math.max(0, game.pendingFree - 1);
@@ -270,6 +271,7 @@ function applyEvolutionChoice(scene: GameContext, index: number): void {
   }
   applyEvolution(game.run, id);
   const def = EVOLUTION_DEFS[id];
+  game.fx.wave(game.playerX, game.playerY, WEAPON_DEFS[weapon].color, 128);
   bus.emit('sfx', 'choose');
   game.fx.text(game.playerX, game.playerY - 44, `EVOLVE ${def.branch}`, '#ffe066', 16);
   bus.emit(EV.banner, {

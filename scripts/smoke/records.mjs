@@ -95,6 +95,11 @@ export async function testRecords(context) {
   );
   await deathPage.waitForFunction(() => Boolean(window.__report), null, { timeout: 5000 });
   await snapshot(deathPage, '7-game-over.png', true);
+  await deathPage.keyboard.press('Tab');
+  await deathPage.waitForFunction(() => window.__recap?.visible, null, { timeout: 5000 });
+  check(await deathPage.evaluate(() => window.__recap.text === window.__reportJson), 'summary switches to matching JSON');
+  await deathPage.keyboard.press('Tab');
+  await deathPage.waitForFunction(() => !window.__recap, null, { timeout: 5000 });
   const deathBook = await readRecordBook(deathPage);
   const parsed = deathBook?.records?.find(
     (entry) => entry.mode === 'standard' && entry.result === 'defeat' && entry.time > 400,

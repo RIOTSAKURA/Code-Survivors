@@ -1,3 +1,5 @@
+import { Environment } from './game/Environment';
+import { BattleArt } from './game/BattleArt';
 import Phaser from 'phaser';
 import { DEPTH, PALETTE, SPAWN, TERRAIN, TEX_SCALE, WORLD } from '../config';
 import { sfx } from '../core/audio';
@@ -56,6 +58,8 @@ import { updateOrbs, updatePickups } from './game/loot';
 import { GameState } from './game/state';
 
 export class GameScene extends Phaser.Scene {
+  private art!: BattleArt;
+  private environment!: Environment;
   readonly session = new GameState();
 
   constructor() {
@@ -185,14 +189,17 @@ export class GameScene extends Phaser.Scene {
 
     game.images = new ImagePool(this, 640, DEPTH.projectile, Phaser.BlendModes.ADD);
     game.fx = new Fx(this);
+    this.art = new BattleArt(this);
 
     const mainCam = this.cameras.main;
+    mainCam.flashEffect.alpha = 0.13;
     game.gridSprite = this.add
       .tileSprite(0, 0, viewWidth(mainCam), viewHeight(mainCam), 'grid')
       .setOrigin(0)
       .setScrollFactor(0)
       .setDepth(DEPTH.ground);
     game.gridSprite.setTileScale(TEX_SCALE, TEX_SCALE);
+    this.environment = new Environment(this);
 
     this.add
       .rectangle(WORLD.width / 2, WORLD.height / 2, WORLD.width, WORLD.height)
@@ -210,7 +217,7 @@ export class GameScene extends Phaser.Scene {
     game.focusGraphics = this.add.graphics().setDepth(DEPTH.beam - 0.5).setBlendMode(Phaser.BlendModes.ADD);
 
     game.playerSprite = this.add.image(game.playerX, game.playerY, 'player').setDepth(DEPTH.player);
-    game.playerSprite.setBlendMode(Phaser.BlendModes.ADD);
+    game.playerSprite.setBlendMode(Phaser.BlendModes.NORMAL);
     game.playerSprite.setTint(PALETTE.cyan);
 
     game.shieldSprite = this.add
@@ -248,6 +255,7 @@ export class GameScene extends Phaser.Scene {
     const onRestart = () => this.scene.restart();
     const onResize = () => {
       game.gridSprite.setSize(viewWidth(cam), viewHeight(cam));
+      this.environment.resize();
     };
     bus.on(EV.choicePicked, onChoice);
     bus.on(EV.choiceAction, onChoiceAction);
@@ -295,6 +303,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
+    this.simulate(delta);
+    this.art.draw();
+    this.environment.draw();
+  }
+
+  private simulate(delta: number): void {
     const steps = (window as Window & { __smokeSteps?: number }).__smokeSteps;
     const game = this.session;
     if (game.entrance || steps === undefined || !Number.isInteger(steps) || steps < 2 || steps > 5) {

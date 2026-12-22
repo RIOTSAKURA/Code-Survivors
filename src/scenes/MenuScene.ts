@@ -1,3 +1,5 @@
+import { processor } from './ui/Processor';
+import { graphics } from '../core/quality';
 import Phaser from 'phaser';
 import { MONO_FONT, TEX_SCALE } from '../config';
 import { ImagePool } from '../core/pool';
@@ -45,6 +47,9 @@ const MOB_DEPTH = 1;
 const BOSS_ODDS = 0.07;
 
 export class MenuScene extends Phaser.Scene {
+  private codexButton!: Phaser.GameObjects.Rectangle;
+  private tracer!: Phaser.GameObjects.Graphics;
+  private backdrop!: Phaser.GameObjects.TileSprite;
   private container!: Phaser.GameObjects.Container;
   private rng = new Rng();
   private marchers: Marcher[] = [];
@@ -65,7 +70,7 @@ export class MenuScene extends Phaser.Scene {
     setupFixedCamera(this.cameras.main);
     const view = { w: viewWidth(this.cameras.main), h: viewHeight(this.cameras.main) };
 
-    this.add
+    this.backdrop = this.add
       .tileSprite(0, 0, view.w, view.h, 'grid')
       .setOrigin(0)
       .setTileScale(TEX_SCALE, TEX_SCALE)
@@ -73,6 +78,7 @@ export class MenuScene extends Phaser.Scene {
 
     this.fx = new Fx(this, { images: 320, texts: 8 });
     this.marcherSprites = new ImagePool(this, 48, MOB_DEPTH, Phaser.BlendModes.ADD);
+    this.tracer = this.add.graphics().setDepth(2);
     this.buildMarcherKinds();
     for (let i = 0; i < 7; i++) this.spawnMarcher(true);
     this.time.addEvent({
@@ -83,182 +89,93 @@ export class MenuScene extends Phaser.Scene {
 
     this.container = this.add.container(0, 0).setDepth(10);
 
-    const TITLE_GLOW = 22;
-    const title = this.add
-      .text(0, -190, 'CODE SURVIVORS', {
-        fontFamily: MONO_FONT,
-        fontSize: '58px',
-        color: '#00ffff',
-        fontStyle: 'bold',
-        padding: {
-          left: TITLE_GLOW + 12,
-          right: TITLE_GLOW + 12,
-          top: TITLE_GLOW + 6,
-          bottom: TITLE_GLOW + 6,
-        },
-      })
-      .setOrigin(0.5);
-    title.setShadow(0, 0, '#00ffff', TITLE_GLOW, true, true);
-
-    const sub = this.add
-      .text(0, -134, '// survive the bug flood · collect binary · ship or die', {
-        fontFamily: MONO_FONT,
-        fontSize: '16px',
-        color: '#6c7086',
-      })
-      .setOrigin(0.5);
-
-    const controls = this.add
-      .text(
-        0,
-        -36,
-        [
-          'WASD / ARROWS   move',
-          'AUTO            fire at nearest bug',
-          'F               cycle focus target',
-          '1 2 3 / CLICK   pick upgrade',
-          'R / X           reroll / skip card',
-          'P / ESC         pause        M  mute',
-        ].join('\n'),
-        {
-          fontFamily: MONO_FONT,
-          fontSize: '15px',
-          color: '#cdd6f4',
-          lineSpacing: 6,
-        },
-      )
-      .setOrigin(0.5);
-
     const book = readRecords();
     const shared = readConfigFromUrl();
     const sharedChallenge = shared && shared.kind !== 'standard' ? shared : null;
     const daily = dailyConfig();
     const dailyBest = bestChallenge(book, challengeKey(daily));
-    const dailyMods = challengeMods(daily).join(' · ');
     this.dailyCode = challengeKey(daily);
     this.dailyDate = daily.date ?? '';
     this.sharedCode = sharedChallenge ? challengeKey(sharedChallenge) : null;
-    const clear = bestClear(book);
-    const endless = bestEndless(book);
-    const survival = bestSurvival(book);
-    const legacy = Boolean(survival && book.legacy && survival.rules === book.legacy.rules);
-    const line = (label: string, entry: typeof clear, tag = '') =>
-      entry
-        ? `${label}  ${formatTime(entry.time)}  slots ${entry.slots}  ${entry.kills} kills${tag}`
-        : `${label}  --:--  no data`;
-    const slotClears = book.records
-      .filter((entry) => entry.challenge === '' && entry.mode === 'standard' && entry.result === 'clear')
-      .sort((a, b) => a.slots - b.slots)
-      .map((entry) => `${entry.slots} ${formatTime(entry.time)}`)
-      .join('   ');
-    const record = [
-      line('FASTEST CLEAR ', clear),
-      line('ENDLESS BEST  ', endless),
-      line('SURVIVAL BEST ', survival, legacy ? '  legacy' : ''),
-      `SLOT CLEARS     ${slotClears || '--'}`,
-    ].join('\n');
-
-    const recordText = this.add
-      .text(0, 78, record, {
-        fontFamily: MONO_FONT,
-        fontSize: '13px',
-        color: '#00ff41',
-        align: 'center',
-        lineSpacing: 3,
-      })
-      .setOrigin(0.5);
-
-    const codex = this.add
-      .text(0, 132, '[ C ]  查阅图鉴 codex（武器 / 敌人 / 掉落 / 地形 / 事件 / 被动）', {
-        fontFamily: MONO_FONT,
-        fontSize: '15px',
-        color: '#7f849c',
-      })
-      .setOrigin(0.5);
-
-    const history = this.add
-      .text(0, 154, '[ L ]  战绩档案 git log（最近 50 局 · 本地）', {
-        fontFamily: MONO_FONT,
-        fontSize: '15px',
-        color: '#7f849c',
-      })
-      .setOrigin(0.5);
-
-    const dailyText = this.add
-      .text(
-        0,
-        176,
-        `[ D ]  每日挑战 ${daily.date} · ${dailyMods} · 剩余 ${dailyRemaining()}${
-          dailyBest ? ` · 最佳 ${formatTime(dailyBest.time)}` : ''
-        }`,
-        {
-          fontFamily: MONO_FONT,
-          fontSize: '14px',
-          color: '#ffe066',
-        },
-      )
-      .setOrigin(0.5);
-
-    const config = this.add
-      .text(0, 198, '[ N ]  自定义挑战（槽位 / 重抽 / 敌人与 Boss 强度 / 被动）', {
-        fontFamily: MONO_FONT,
-        fontSize: '14px',
-        color: '#7f849c',
-      })
-      .setOrigin(0.5);
-
-    const prompt = this.add
-      .text(
-        0,
-        234,
-        sharedChallenge ? '[ ENTER / CLICK ]  开始分享挑战' : '[ ENTER / CLICK ]  npm start',
-        {
-          fontFamily: MONO_FONT,
-          fontSize: '22px',
-          color: '#ffe066',
-          fontStyle: 'bold',
-        },
-      )
-      .setOrigin(0.5);
-
-    const modules = this.add
-      .text(0, 286, 'modules:  ;   ()   !   /regex/   //   fn()    ++  >>  []  {}  =>  T  ||  ~', {
-        fontFamily: MONO_FONT,
-        fontSize: '13px',
-        color: '#7f849c',
-      })
-      .setOrigin(0.5);
-
-    this.container.add([
-      title,
-      sub,
-      controls,
-      recordText,
-      codex,
-      history,
-      dailyText,
-      config,
-      prompt,
-      modules,
-    ]);
-
-    this.tweens.add({
-      targets: prompt,
-      alpha: { from: 1, to: 0.25 },
-      duration: 700,
-      yoyo: true,
-      repeat: -1,
+    const paper = '#eaf6ff';
+    const mint = '#5fffe0';
+    const muted = '#9bb1c9';
+    const gold = '#ffd166';
+    const text = (x: number, y: number, value: string, size = 15, color = paper, bold = false) => {
+      const obj = this.add.text(x, y, value, {
+        fontFamily: MONO_FONT, fontSize: size, color, fontStyle: bold ? 'bold' : 'normal',
+      }).setOrigin(0, 0.5);
+      this.container.add(obj);
+      return obj;
+    };
+    const box = (x: number, y: number, w: number, h: number, color: number, alpha = 1) => {
+      const obj = this.add.rectangle(x, y, w, h, color, alpha).setOrigin(0, 0.5);
+      this.container.add(obj);
+      return obj;
+    };
+    box(-564, -337, 1128, 1, 0x365068);
+    box(-564, 299, 1128, 1, 0x365068);
+    for (let i = 0; i < 3; i++) box(-564 + i * 16, -361, 9, 9, [0xff647c, 0xffd166, 0x50e69a][i]);
+    text(-495, -361, '~/code-survivors   /   main', 14, muted);
+    text(564, -361, '●  SYSTEM ONLINE', 14, mint).setOrigin(1, 0.5);
+    const chip = processor(this).setPosition(291, -114);
+    this.container.add(chip);
+    this.tweens.add({ targets: chip, y: -124, duration: 2200, ease: 'Sine.inOut', yoyo: true, repeat: -1 });
+    text(-564, -284, '01   /   ARCADE   +   SURVIVAL', 15, mint, true);
+    const title = text(-570, -202, 'CODE', 108, paper, true);
+    title.setLetterSpacing(-5);
+    const cursor = box(-316, -176, 52, 12, 0x5fffe0);
+    this.tweens.add({ targets: cursor, alpha: 0.14, duration: 540, yoyo: true, repeat: -1 });
+    const logo = text(-569, -105, 'SURVIVORS', 100, mint, true);
+    logo.setLetterSpacing(-4).setShadow(0, 0, '#1ee5d244', 18);
+    this.tweens.add({ targets: [title, logo], x: '+=6', duration: 80, yoyo: true, repeat: 1 });
+    text(-563, -28, '// survive the bug flood. ship or die.', 18, muted);
+    const button = (x: number, y: number, width: number, label: string, key: string, start = false) => {
+      const bg = box(x, y, width, start ? 68 : 54, start ? 0x5fffe0 : 0x122234).setStrokeStyle(1, start ? 0x5fffe0 : 0x325067);
+      text(x + 19, y, label, start ? 23 : 17, start ? '#071923' : paper, true);
+      text(x + width - 17, y, key, 14, start ? '#103843' : mint, true).setOrigin(1, 0.5);
+      return bg.setInteractive({ useHandCursor: true })
+        .on('pointerover', () => bg.setFillStyle(start ? 0xadfff1 : 0x20465a))
+        .on('pointerout', () => bg.setFillStyle(start ? 0x5fffe0 : 0x122234));
+    };
+    const prompt = button(-564, 60, 500, sharedChallenge ? '> 开始分享挑战' : '> npm start', '[ ENTER ]', true);
+    const config = button(-564, 139, 500, '自定义挑战  /  config', '[ N ]');
+    const codex = button(-564, 211, 242, '图鉴  /  codex', '[ C ]');
+    const history = button(-306, 211, 242, '战绩  /  log', '[ L ]');
+    const dailyText = box(36, 141, 528, 194, 0x101e30).setStrokeStyle(1, 0x4c5060);
+    box(36, 141, 4, 194, 0xffd166);
+    text(62, 76, '[ D ]  每日挑战', 20, gold, true);
+    const clock = text(540, 76, dailyRemaining(), 18, gold).setOrigin(1, 0.5);
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => clock.setText(dailyRemaining()) });
+    const mods = text(62, 115, daily.date + '   /   ' + challengeMods(daily).join(' · '), 15, paper);
+    if (mods.width > 474) mods.setScale(474 / mods.width);
+    box(62, 146, 476, 1, 0x294057);
+    const runs = [bestClear(book), bestSurvival(book), bestEndless(book), dailyBest];
+    runs.forEach((entry, i) => {
+      const x = 62 + i * 124;
+      text(x, 173, ['CLEAR', 'SURVIVAL', 'ENDLESS', 'DAILY'][i], 12, muted);
+      text(x, 204, entry ? formatTime(entry.time) : '--:--', 20, entry ? mint : muted, true);
     });
-    this.tweens.add({
-      targets: title,
-      scaleX: { from: 1, to: 1.015 },
-      scaleY: { from: 1, to: 1.015 },
-      duration: 1600,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.inOut',
-    });
-
+    dailyText.setInteractive({ useHandCursor: true })
+      .on('pointerover', () => dailyText.setStrokeStyle(2, 0xffd166))
+      .on('pointerout', () => dailyText.setStrokeStyle(1, 0x4c5060));
+    text(-564, 327, 'WASD / ↑↓←→  move    AUTO  fire    F  focus    1–3  select    P  pause    X  skip', 14, muted);
+    const clears = book.records.filter((entry) => !entry.challenge && entry.mode === 'standard' && entry.result === 'clear')
+      .sort((a, b) => a.slots - b.slots).map((entry) => `${entry.slots} / ${formatTime(entry.time)}`);
+    if (clears.length) text(36, 266, 'SLOT CLEARS   ' + clears.join('    '), 13, muted);
+    const quality = text(564, 327, '', 15, mint, true).setOrigin(1, 0.5);
+    const refresh = () => quality.setText(`[ G ]  FX / ${graphics.label}`);
+    const cycle = () => { graphics.cycle(); refresh(); };
+    refresh();
+    this.input.keyboard!.on('keydown-G', cycle);
+    quality.setInteractive({ useHandCursor: true }).on('pointerdown', cycle);
+    const audio = text(-564, 266, '', 13, muted);
+    const audioLabel = () => audio.setText(`[ M ]  AUDIO  ${sfx.enabled ? 'ON' : 'OFF'}`);
+    const toggleAudio = () => { sfx.toggle(); audioLabel(); };
+    audioLabel();
+    audio.setInteractive({ useHandCursor: true }).on('pointerdown', toggleAudio);
+    this.input.keyboard!.on('keydown-M', toggleAudio);
+    this.codexButton = codex;
     const launch = (runConfig: RunConfig) => {
       sfx.unlock();
       setPendingConfig(runConfig);
@@ -273,17 +190,7 @@ export class MenuScene extends Phaser.Scene {
       sfx.play('choose');
       this.scene.start('RunConfig');
     };
-    const startWidth = viewWidth(this.cameras.main);
-    const startHeight = viewHeight(this.cameras.main);
-    this.add
-      .zone(0, 0, startWidth, startHeight)
-      .setOrigin(0)
-      .setDepth(-1)
-      .setInteractive(
-        new Phaser.Geom.Rectangle(0, 0, startWidth, startHeight),
-        Phaser.Geom.Rectangle.Contains,
-      )
-      .once('pointerdown', start);
+    prompt.on('pointerdown', start);
     const openCodex = () => {
       sfx.unlock();
       sfx.play('choose');
@@ -318,7 +225,10 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private layout(): void {
-    this.container.setPosition(viewWidth(this.cameras.main) / 2, viewHeight(this.cameras.main) / 2);
+    const w = viewWidth(this.cameras.main);
+    const h = viewHeight(this.cameras.main);
+    this.backdrop.setSize(w, h);
+    this.container.setPosition(w / 2, h / 2).setScale(Math.min(1.24, w / 1260, h / 822));
   }
 
   private buildMarcherKinds(): void {
@@ -351,7 +261,7 @@ export class MenuScene extends Phaser.Scene {
     sprite.setTint(kind.color);
     sprite.setScale(kind.scale * TEX_SCALE * this.rng.range(0.9, 1.15));
     sprite.setPosition(x, y);
-    sprite.setAlpha(this.rng.range(0.55, 0.9));
+    sprite.setAlpha(this.rng.range(0.09, 0.23));
 
     this.marchers.push({
       x,
@@ -363,6 +273,19 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private updateMarchers(dt: number): void {
+    this.tracer.clear();
+    const phase = (this.time.now % 1200) / 1200;
+    const originX = this.container.x + 291 * this.container.scaleX;
+    const originY = this.container.y - 180 * this.container.scaleY;
+    if (graphics.level && phase < 0.65 && this.marchers.length) {
+      const target = this.marchers[0];
+      const progress = Math.min(1, phase * 1.9);
+      const x = originX + (target.x - originX) * progress;
+      const y = originY + (target.y - originY) * progress;
+      this.tracer.lineStyle(1, 0x62f4ff, 0.18).lineBetween(originX, originY, x, y);
+      this.tracer.fillStyle(0x62f4ff, 0.8).fillCircle(x, y, 2);
+      if (progress === 1) this.tracer.lineStyle(2, 0xff647c, 0.5).strokeCircle(x, y, 8 + 84 * (phase - 0.52));
+    }
     for (let i = this.marchers.length - 1; i >= 0; i--) {
       const m = this.marchers[i];
       const dir = Math.sign(m.stopX - m.x);
@@ -372,7 +295,7 @@ export class MenuScene extends Phaser.Scene {
       m.sprite.setPosition(m.x, m.y);
       m.sprite.setRotation(dir * 0.12);
       if (remaining < 26) {
-        this.fx.burst(m.x, m.y, m.sprite.tintTopLeft, 7, 230, 0.55, 0.7);
+        this.fx.burst(m.x, m.y, m.sprite.tintTopLeft, 2, 230, 0.55, 0.7);
         this.marcherSprites.release(m.sprite);
         const last = this.marchers.pop()!;
         if (i < this.marchers.length) this.marchers[i] = last;
@@ -385,6 +308,8 @@ export class MenuScene extends Phaser.Scene {
     this.updateMarchers(Math.min(delta / 1000, 1 / 30));
     const menuHook = window as unknown as {
       __menu?: {
+        codex: { x: number; y: number };
+        quality: string;
         marchers: number;
         particles: number;
         dailyCode: string;
@@ -393,6 +318,11 @@ export class MenuScene extends Phaser.Scene {
       };
     };
     menuHook.__menu = {
+      codex: {
+        x: this.container.x + (this.codexButton.x + this.codexButton.width / 2) * this.container.scaleX,
+        y: this.container.y + this.codexButton.y * this.container.scaleY,
+      },
+      quality: graphics.label,
       marchers: this.marchers.length,
       particles: this.fx.particleCount,
       dailyCode: this.dailyCode,
