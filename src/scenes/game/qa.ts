@@ -1,5 +1,4 @@
-import Phaser from 'phaser';
-import { ORB, RUN, SPAWN, TERRAIN } from '../../config';
+import { ORB, SPAWN, TERRAIN } from '../../config';
 import { hud } from '../../core/state';
 import type { PassiveId, WeaponId } from '../../core/types';
 import { EVOLUTION_LEVEL, isEvolutionWeapon } from '../../data/evolutions';
@@ -13,13 +12,6 @@ export function readQaOrbLife(): number {
   if (typeof window === 'undefined') return 1;
   const value = Number(new URLSearchParams(window.location.search).get('orbLife') ?? '0');
   return Number.isFinite(value) && value > 0 ? value / ORB.lifetime : 1;
-}
-
-export function readQaWeaponSlots(): number {
-  if (typeof window === 'undefined') return RUN.weaponSlots;
-  const value = Number(new URLSearchParams(window.location.search).get('slots') ?? '0');
-  if (!Number.isFinite(value) || value <= 0) return RUN.weaponSlots;
-  return Phaser.Math.Clamp(Math.floor(value), 1, RUN.weaponSlots);
 }
 
 export function applyQaBossKills(scene: GameContext): void {

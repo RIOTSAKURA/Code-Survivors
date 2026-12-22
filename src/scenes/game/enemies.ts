@@ -13,6 +13,7 @@ import {
   WORLD,
 } from '../../config';
 import { viewHeight, viewWidth } from '../../core/hidpi';
+import { enemyModifiers } from '../../core/runconfig';
 import { bus, hud } from '../../core/state';
 import type { Enemy, EnemyTypeId } from '../../core/types';
 import {
@@ -265,7 +266,8 @@ export function updateSpawner(scene: GameContext, dt: number): void {
     return;
   }
   const theme = game.activeTheme?.def ?? null;
-  const rate = spawnRate(time) * (theme ? theme.spawnRate : 1);
+  const rate =
+    spawnRate(time) * (theme ? theme.spawnRate : 1) * enemyModifiers(game.run.config).spawnRate;
   game.spawnTimer += rate * dt;
   let budget = SPAWN.maxPerFrame;
   while (game.spawnTimer >= 1 && budget > 0) {
@@ -297,10 +299,11 @@ export function spawnEnemy(
   const pos = x === undefined || y === undefined ? ringPosition(scene) : { x, y };
   if (!pos) return null;
   const theme = themed ? (game.activeTheme?.def ?? null) : null;
+  const challenge = enemyModifiers(game.run.config);
   const eliteChance = Math.min(0.16, time / 1100);
   const elite = !forceNormal && !type && game.rng.chance(eliteChance);
   const hpScale = enemyHpScale(time, game.run.level) * (theme ? theme.hpScale : 1);
-  const hp = def.hp * hpScale * (elite ? 3.4 : 1);
+  const hp = def.hp * hpScale * (elite ? 3.4 : 1) * challenge.hp;
   const sprite = game.images.acquire();
   sprite.setTexture(`e_${id}`);
   sprite.setTint(def.color);
@@ -315,8 +318,8 @@ export function spawnEnemy(
     hp,
     maxHp: hp,
     radius: def.radius * (elite ? 1.25 : 1),
-    speed: def.speed * (elite ? 0.9 : 1),
-    damage: def.damage * (elite ? 1.35 : 1) * enemyDamageScale(time),
+    speed: def.speed * (elite ? 0.9 : 1) * challenge.speed,
+    damage: def.damage * (elite ? 1.35 : 1) * enemyDamageScale(time) * challenge.damage,
     xp: Math.round(def.xp * (elite ? 3 : 1) * (theme ? theme.xpScale : 1)),
     color: def.color,
     glyph: def.glyph,

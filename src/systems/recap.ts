@@ -1,4 +1,5 @@
 import { formatTime } from '../core/records';
+import { challengeSummary } from '../core/runconfig';
 import { EVOLUTION_DEFS } from '../data/evolutions';
 import { PASSIVE_DEFS, PASSIVE_IDS } from '../data/passives';
 import { RARE_MODULES } from '../data/rewards';
@@ -94,6 +95,7 @@ export function buildRunReport(run: RunState, victory: boolean): RunReport {
     summary: run.summary,
     mode: run.endless ? 'endless' : 'standard',
     victory,
+    challenge: run.config.kind === 'standard' ? null : challengeSummary(run.config),
   };
 }
 
@@ -133,6 +135,18 @@ export interface RecapDocument {
   modules: Record<string, { triggers: number; value: string }>;
   events: { accepted: number; completed: number; failed: number; expired: number };
   last_hit: { source: string; damage: number; at: string } | null;
+  challenge: {
+    code: string;
+    label: string;
+    date?: string;
+    seed: number;
+    slots: number;
+    rerolls: number;
+    enemy_tier: number;
+    boss_tier: number;
+    passives: boolean;
+    mods: string;
+  } | null;
 }
 
 export function buildRecapDocument(report: RunReport): RecapDocument {
@@ -191,6 +205,20 @@ export function buildRecapDocument(report: RunReport): RecapDocument {
           source: report.summary.lastHit.source,
           damage: Math.round(report.summary.lastHit.amount),
           at: formatTime(report.summary.lastHit.at),
+        }
+      : null,
+    challenge: report.challenge
+      ? {
+          code: report.challenge.code,
+          label: report.challenge.label,
+          ...(report.challenge.date ? { date: report.challenge.date } : {}),
+          seed: report.challenge.seed,
+          slots: report.challenge.slots,
+          rerolls: report.challenge.rerolls,
+          enemy_tier: report.challenge.enemyTier,
+          boss_tier: report.challenge.bossTier,
+          passives: report.challenge.passives,
+          mods: report.challenge.mods.join(' · '),
         }
       : null,
   };

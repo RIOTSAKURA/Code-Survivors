@@ -4,6 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { testBosses } from './smoke/bosses.mjs';
+import { testChallenges } from './smoke/challenges.mjs';
 import { testBossReward, testEvolutions } from './smoke/evolutions.mjs';
 import { CI, DIST, PORT, check, failures } from './smoke/helpers.mjs';
 import { testLoot } from './smoke/loot.mjs';
@@ -77,6 +78,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await testOpening(context, errors);
   await testRecords(context, errors);
+  await testChallenges(context, errors);
   const bossRunDied = await testBosses(context, errors);
   if (!CI) {
     await testEvolutions(context, errors);

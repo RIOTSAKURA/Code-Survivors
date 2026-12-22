@@ -1,5 +1,6 @@
 import { BOSS, BOSS2, DEPTH, ENTRANCE, PALETTE, TEX_SCALE } from '../../config';
 import { sfx } from '../../core/audio';
+import { bossHpMultiplier } from '../../core/runconfig';
 import { EV, bus, hud } from '../../core/state';
 import type { Enemy, EnemyTypeId } from '../../core/types';
 import { bossSummonPool, ENEMY_DEFS } from '../../data/enemies';
@@ -246,7 +247,7 @@ export function spawnBoss(scene: GameContext): void {
   if (!pos) return;
   const scale =
     (1 + (game.bossGeneration - 1) * 0.65) * (1 + time / 600) * (type === 'boss2' ? 1.08 : 1);
-  const hp = def.hp * scale * readQaBossHp();
+  const hp = def.hp * scale * readQaBossHp() * bossHpMultiplier(game.run.config);
   const sprite = game.images.acquire();
   sprite.setTexture(type === 'boss2' ? 'e_boss2' : 'e_boss');
   sprite.setTint(def.color);

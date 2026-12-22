@@ -6,6 +6,7 @@ import {
   RECORD_KEY,
   RECORD_V2_KEY,
   appendHistory,
+  bestChallenge,
   bestClear,
   bestEndless,
   bestSurvival,
@@ -43,6 +44,7 @@ const record = (overrides: Partial<RunRecord> = {}): RunRecord => ({
   slots: RUN.weaponSlots,
   rules: RUN.rulesVersion,
   build: ';L4',
+  challenge: '',
   ...overrides,
 });
 
@@ -194,6 +196,28 @@ describe('run records', () => {
     expect(book.history[book.history.length - 1].id).toBe('run-5');
     expect(book.records).toHaveLength(1);
     expect(bestClear(book)?.time).toBe(400);
+  });
+
+  it('keeps challenge records separate from standard bests', () => {
+    const code = 'CS1-abc-4-0-1-0-1';
+    writeRecord(record({ mode: 'standard', result: 'clear', time: 500, challenge: '' }));
+    writeRecord(record({ mode: 'standard', result: 'clear', time: 400, challenge: code }));
+    const book = readRecords();
+    expect(book.records).toHaveLength(2);
+    expect(bestClear(book)?.time).toBe(500);
+    expect(bestChallenge(book, code)?.time).toBe(400);
+    expect(bestChallenge(book, 'missing')).toBeNull();
+  });
+
+  it('keys challenge records by their full challenge code', () => {
+    const a = 'CS1-aaa-6-2-0-0-1';
+    const b = 'CS1-bbb-6-2-0-0-1';
+    writeRecord(record({ mode: 'standard', result: 'clear', time: 400, challenge: a }));
+    writeRecord(record({ mode: 'standard', result: 'clear', time: 450, challenge: b }));
+    const book = readRecords();
+    expect(book.records).toHaveLength(2);
+    expect(bestChallenge(book, a)?.time).toBe(400);
+    expect(bestChallenge(book, b)?.time).toBe(450);
   });
 
   it('clears history while preserving best records', () => {

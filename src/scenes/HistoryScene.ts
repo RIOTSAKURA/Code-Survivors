@@ -8,6 +8,7 @@ import {
   readHistory,
 } from '../core/records';
 import type { RunHistoryEntry, RunMode, RunResult } from '../core/records';
+import { challengeLabel, parseConfig } from '../core/runconfig';
 import { parseBuildString } from '../systems/recap';
 import { RecapView } from './ui/RecapView';
 import { hex } from './color';
@@ -35,7 +36,10 @@ function resultColor(result: RunResult): number {
 }
 
 function modeLabel(entry: RunHistoryEntry): string {
-  if (entry.challenge) return `challenge ${entry.challenge}`;
+  if (entry.challenge) {
+    const config = parseConfig(entry.challenge);
+    return config ? challengeLabel(config) : `challenge ${entry.challenge}`;
+  }
   return entry.mode === 'endless' ? 'endless' : 'standard';
 }
 
@@ -58,6 +62,7 @@ export function historyRecapText(entry: RunHistoryEntry): string {
         seed: entry.seed,
       },
       build: parseBuildString(entry.build),
+      challenge: entry.challenge || null,
       note: 'recap unavailable for archived or abandoned runs',
     },
     null,

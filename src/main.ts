@@ -12,6 +12,7 @@ import { CodexScene } from './scenes/CodexScene';
 import { GameScene } from './scenes/GameScene';
 import { HistoryScene } from './scenes/HistoryScene';
 import { MenuScene } from './scenes/MenuScene';
+import { RunConfigScene } from './scenes/RunConfigScene';
 import { UIScene } from './scenes/UIScene';
 
 installFavicon();
@@ -68,7 +69,7 @@ function createGame(): void {
       target: 60,
       forceSetTimeOut: false,
     },
-    scene: [BootScene, MenuScene, CodexScene, HistoryScene, GameScene, UIScene],
+    scene: [BootScene, MenuScene, CodexScene, HistoryScene, RunConfigScene, GameScene, UIScene],
   });
 
   const canvas = game.canvas;

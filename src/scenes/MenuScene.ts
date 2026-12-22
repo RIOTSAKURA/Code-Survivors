@@ -6,7 +6,25 @@ import { ENEMY_DEFS, SPAWN_POOL } from '../data/enemies';
 import { Fx } from '../systems/fx';
 import { sfx } from '../core/audio';
 import { applyTextResolution, setupFixedCamera, viewHeight, viewWidth } from '../core/hidpi';
-import { bestClear, bestEndless, bestSurvival, formatTime, readRecords } from '../core/records';
+import {
+  bestChallenge,
+  bestClear,
+  bestEndless,
+  bestSurvival,
+  formatTime,
+  readRecords,
+} from '../core/records';
+import {
+  challengeKey,
+  challengeMods,
+  dailyConfig,
+  dailyRemaining,
+  readConfigFromUrl,
+  setPendingConfig,
+  setRunUrlConfig,
+  standardConfig,
+} from '../core/runconfig';
+import type { RunConfig } from '../core/runconfig';
 
 interface Marcher {
   x: number;
@@ -33,6 +51,9 @@ export class MenuScene extends Phaser.Scene {
   private marcherSprites!: ImagePool;
   private fx!: Fx;
   private kinds: MarcherKind[] = [];
+  private dailyCode = '';
+  private dailyDate = '';
+  private sharedCode: string | null = null;
 
   constructor() {
     super('Menu');
@@ -109,6 +130,14 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const book = readRecords();
+    const shared = readConfigFromUrl();
+    const sharedChallenge = shared && shared.kind !== 'standard' ? shared : null;
+    const daily = dailyConfig();
+    const dailyBest = bestChallenge(book, challengeKey(daily));
+    const dailyMods = challengeMods(daily).join(' · ');
+    this.dailyCode = challengeKey(daily);
+    this.dailyDate = daily.date ?? '';
+    this.sharedCode = sharedChallenge ? challengeKey(sharedChallenge) : null;
     const clear = bestClear(book);
     const endless = bestEndless(book);
     const survival = bestSurvival(book);
@@ -118,7 +147,7 @@ export class MenuScene extends Phaser.Scene {
         ? `${label}  ${formatTime(entry.time)}  slots ${entry.slots}  ${entry.kills} kills${tag}`
         : `${label}  --:--  no data`;
     const slotClears = book.records
-      .filter((entry) => entry.mode === 'standard' && entry.result === 'clear')
+      .filter((entry) => entry.challenge === '' && entry.mode === 'standard' && entry.result === 'clear')
       .sort((a, b) => a.slots - b.slots)
       .map((entry) => `${entry.slots} ${formatTime(entry.time)}`)
       .join('   ');
@@ -155,24 +184,63 @@ export class MenuScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    const prompt = this.add
-      .text(0, 196, '[ ENTER / CLICK ]  npm start', {
+    const dailyText = this.add
+      .text(
+        0,
+        176,
+        `[ D ]  每日挑战 ${daily.date} · ${dailyMods} · 剩余 ${dailyRemaining()}${
+          dailyBest ? ` · 最佳 ${formatTime(dailyBest.time)}` : ''
+        }`,
+        {
+          fontFamily: MONO_FONT,
+          fontSize: '14px',
+          color: '#ffe066',
+        },
+      )
+      .setOrigin(0.5);
+
+    const config = this.add
+      .text(0, 198, '[ N ]  自定义挑战（槽位 / 重抽 / 敌人与 Boss 强度 / 被动）', {
         fontFamily: MONO_FONT,
-        fontSize: '22px',
-        color: '#ffe066',
-        fontStyle: 'bold',
+        fontSize: '14px',
+        color: '#7f849c',
       })
       .setOrigin(0.5);
 
+    const prompt = this.add
+      .text(
+        0,
+        234,
+        sharedChallenge ? '[ ENTER / CLICK ]  开始分享挑战' : '[ ENTER / CLICK ]  npm start',
+        {
+          fontFamily: MONO_FONT,
+          fontSize: '22px',
+          color: '#ffe066',
+          fontStyle: 'bold',
+        },
+      )
+      .setOrigin(0.5);
+
     const modules = this.add
-      .text(0, 252, 'modules:  ;   ()   !   /regex/   //   fn()    ++  >>  []  {}  =>  T  ||  ~', {
+      .text(0, 286, 'modules:  ;   ()   !   /regex/   //   fn()    ++  >>  []  {}  =>  T  ||  ~', {
         fontFamily: MONO_FONT,
         fontSize: '13px',
         color: '#7f849c',
       })
       .setOrigin(0.5);
 
-    this.container.add([title, sub, controls, recordText, codex, history, prompt, modules]);
+    this.container.add([
+      title,
+      sub,
+      controls,
+      recordText,
+      codex,
+      history,
+      dailyText,
+      config,
+      prompt,
+      modules,
+    ]);
 
     this.tweens.add({
       targets: prompt,
@@ -191,10 +259,19 @@ export class MenuScene extends Phaser.Scene {
       ease: 'Sine.inOut',
     });
 
-    const start = () => {
+    const launch = (runConfig: RunConfig) => {
       sfx.unlock();
+      setPendingConfig(runConfig);
+      setRunUrlConfig(runConfig);
       this.scene.start('Game');
       this.scene.launch('UI');
+    };
+    const start = () => launch(shared ?? standardConfig());
+    const startDaily = () => launch(dailyConfig());
+    const openConfig = () => {
+      sfx.unlock();
+      sfx.play('choose');
+      this.scene.start('RunConfig');
     };
     const startWidth = viewWidth(this.cameras.main);
     const startHeight = viewHeight(this.cameras.main);
@@ -221,8 +298,12 @@ export class MenuScene extends Phaser.Scene {
     this.input.keyboard!.once('keydown-SPACE', start);
     this.input.keyboard!.once('keydown-C', openCodex);
     this.input.keyboard!.once('keydown-L', openHistory);
+    this.input.keyboard!.once('keydown-D', startDaily);
+    this.input.keyboard!.once('keydown-N', openConfig);
     codex.setInteractive({ useHandCursor: true }).on('pointerdown', openCodex);
     history.setInteractive({ useHandCursor: true }).on('pointerdown', openHistory);
+    dailyText.setInteractive({ useHandCursor: true }).on('pointerdown', startDaily);
+    config.setInteractive({ useHandCursor: true }).on('pointerdown', openConfig);
 
     sfx.playMusic('menu', 1.6);
     this.input.once('pointerdown', () => sfx.unlock());
@@ -302,7 +383,21 @@ export class MenuScene extends Phaser.Scene {
 
   override update(_time: number, delta: number): void {
     this.updateMarchers(Math.min(delta / 1000, 1 / 30));
-    const hook = window as unknown as { __menu?: { marchers: number; particles: number } };
-    hook.__menu = { marchers: this.marchers.length, particles: this.fx.particleCount };
+    const menuHook = window as unknown as {
+      __menu?: {
+        marchers: number;
+        particles: number;
+        dailyCode: string;
+        dailyDate: string;
+        sharedCode: string | null;
+      };
+    };
+    menuHook.__menu = {
+      marchers: this.marchers.length,
+      particles: this.fx.particleCount,
+      dailyCode: this.dailyCode,
+      dailyDate: this.dailyDate,
+      sharedCode: this.sharedCode,
+    };
   }
 }

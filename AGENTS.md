@@ -155,10 +155,12 @@ land in `screenshots/` (gitignored).
 - `?commitNear=1` / `?commitDuration=<seconds>` / `?commitNeed=<kills>` — immediately offers the dangerous commit and tunes its challenge.
 - `?bossHp=<fraction>` — scales boss health so the kill-reward path is testable quickly.
 - `?passives=<modules>` — starts those passives at max level (`cache`, `parallel`, `gc`, `typesafe`, comma-separated; `cache:3` for a specific level).
-- `?slots=<n>` — clamps the weapon slot cap for the four-slot challenge configuration.
+- `?slots=<n>` — clamps the weapon slot cap for the four-slot challenge configuration (also used by custom challenges).
+- `?challenge=<code>` — loads a daily/custom challenge config; the menu starts it with Enter. Daily
+  challenges use a fixed date seed and weekday modifiers; challenge records are keyed by code.
 - `?bossKills=<n>` — pre-seeds cleared bosses so the second boss and third-boss victory are reachable in fixtures.
-- `window.__menu` — `{ marchers, particles }` for the menu's background swarm, so the smoke test can
-  tell whether the animation is actually running.
+- `window.__menu` — `{ marchers, particles, dailyCode, dailyDate, sharedCode }` for the menu's
+  background swarm and challenge cards, so the smoke test can inspect the daily/shared challenge.
 - `window.__scenes` — the keys of every active scene, so tests can catch a scene left running
   underneath another one (a stale scene keeps drawing above whatever starts next).
 - `window.__codex` — the open codex page (`{ page, pageIndex, entries }`) or undefined when closed;
@@ -168,6 +170,8 @@ land in `screenshots/` (gitignored).
 - `window.__recap` — the open recap viewer (`{ lines, step, scroll, maxScroll, viewHeight, text }`) or
   undefined when closed; set by `RecapView` so the smoke test can assert long recaps scroll and keep a
   structured JSON payload.
+- `window.__runconfig` — the open custom challenge editor (`{ selected, slots, rerolls, enemyTier,
+  bossTier, passives, seed, code }`) or undefined when closed; set by `RunConfigScene`.
 
 ## Style
 

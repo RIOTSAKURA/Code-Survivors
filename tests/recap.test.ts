@@ -77,6 +77,7 @@ describe('run recap', () => {
     expect(doc.modules.burn_detonate).toEqual({ triggers: 1, value: '1.2k' });
     expect(doc.events).toEqual({ accepted: 4, completed: 3, failed: 1, expired: 1 });
     expect(doc.last_hit).toEqual({ source: 'Deadlock link', damage: 14, at: '06:52' });
+    expect(doc.challenge).toBeNull();
 
   });
 
@@ -117,6 +118,36 @@ describe('run recap', () => {
     });
     expect(parseBuildString('custom token')).toEqual({ items: ['custom', 'token'] });
     expect(parseBuildString('')).toEqual({});
+  });
+
+  it('records challenge details in the recap document', () => {
+    const run = createRun(4, {
+      kind: 'daily',
+      seed: 42,
+      slots: 4,
+      rerolls: 0,
+      enemyTier: 1,
+      bossTier: 0,
+      passives: false,
+      date: '2026-12-07',
+    });
+    const report = buildRunReport(run, false);
+    expect(report.challenge).toMatchObject({
+      kind: 'daily',
+      label: '每日挑战 2026-12-07',
+      slots: 4,
+      rerolls: 0,
+      enemyTier: 1,
+      bossTier: 0,
+      passives: false,
+    });
+    const doc = buildRecapDocument(report);
+    expect(doc.challenge?.code).toBe(report.challenge?.code);
+    expect(doc.challenge?.enemy_tier).toBe(1);
+    expect(doc.challenge?.mods).toContain('敌人强化');
+    expect(doc.challenge?.mods).toContain('禁用被动');
+    const parsed = JSON.parse(recapJsonText(report)) as ReturnType<typeof buildRecapDocument>;
+    expect(parsed.challenge?.code).toBe(report.challenge?.code);
   });
 
   it('renders valid JSON for the recap viewer and clipboard', () => {

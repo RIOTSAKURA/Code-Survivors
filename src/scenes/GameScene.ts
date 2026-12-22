@@ -5,6 +5,7 @@ import { SpatialGrid } from '../core/grid';
 import { applyTextResolution, setupWorldCamera, viewHeight, viewWidth } from '../core/hidpi';
 import { ImagePool } from '../core/pool';
 import { Rng, rng as globalRng } from '../core/rng';
+import { challengeSummary, resolveRunConfig } from '../core/runconfig';
 import { EV, bus, createRun, hud, syncHud } from '../core/state';
 import type { Enemy } from '../core/types';
 import { createThemeClock } from '../data/themes';
@@ -33,7 +34,6 @@ import {
   readQaCommitNeed,
   readQaEventCharge,
   readQaOrbLife,
-  readQaWeaponSlots,
 } from './game/qa';
 import { buildTerrain, updateTerrain } from './game/terrain';
 import { syncGridToCamera, togglePause, updateCamera } from './game/camera';
@@ -64,8 +64,9 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     const game = this.session;
-    game.run = createRun(readQaWeaponSlots());
-    game.rng = new Rng(Math.floor(globalRng.next() * 0xffffffff));
+    const config = resolveRunConfig();
+    game.run = createRun(config.slots, config);
+    game.rng = new Rng(config.gameSeed ?? config.seed);
     game.grid = new SpatialGrid<Enemy>(110);
     game.enemies = [];
     game.projectiles = [];
@@ -168,6 +169,7 @@ export class GameScene extends Phaser.Scene {
     hud.hazards = { links: 0, marks: 0, breakpoints: 0, daemons: 0, empowered: 0 };
     hud.panel = null;
     hud.panelCards = 0;
+    hud.challenge = config.kind === 'standard' ? null : challengeSummary(config);
     hud.runId = `${Date.now().toString(36)}-${Math.floor(globalRng.next() * 0xffffff).toString(36)}`;
     hud.version++;
 
@@ -197,13 +199,8 @@ export class GameScene extends Phaser.Scene {
       .setStrokeStyle(6, 0x89b4fa, 0.25)
       .setDepth(DEPTH.ground);
 
-    const seedParam = Number(new URLSearchParams(window.location.search).get('seed') ?? '0');
-    const seed =
-      Number.isFinite(seedParam) && seedParam > 0
-        ? Math.floor(seedParam)
-        : Math.floor(game.rng.next() * 0xffffffff);
-    game.terrain = generateTerrain(seed);
-    hud.seed = seed;
+    game.terrain = generateTerrain(config.seed);
+    hud.seed = config.seed;
     hud.zones = game.terrain.zones.length;
     buildTerrain(this);
     applyQaEvent(this);
@@ -280,7 +277,18 @@ export class GameScene extends Phaser.Scene {
     sfx.playMusic('combat', 1.6);
     applyTextResolution(this);
     this.time.delayedCall(120, () => {
-      bus.emit(EV.banner, { text: 'npm run survive', sub: 'ENTER THE STACK', ms: 1800 });
+      if (config.kind === 'standard') {
+        bus.emit(EV.banner, { text: 'npm run survive', sub: 'ENTER THE STACK', ms: 1800 });
+      } else {
+        const summary = challengeSummary(config);
+        bus.emit(EV.banner, {
+          text: 'CHALLENGE',
+          sub: `${summary.label} · ${summary.mods.join(' · ')}`,
+          ms: 2400,
+          color: '#ffe066',
+          emphasis: true,
+        });
+      }
     });
     game.fx.burst(game.playerX, game.playerY, PALETTE.cyan, 24, 220, 0.9, 0.9);
     game.nextZoneShuffleAt = game.run.time + TERRAIN.zoneShuffleEvery;

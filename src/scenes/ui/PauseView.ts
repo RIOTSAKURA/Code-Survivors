@@ -1,10 +1,12 @@
 import type Phaser from 'phaser';
 import { MONO_FONT } from '../../config';
+import { hud } from '../../core/state';
 
 export class PauseView {
   private readonly pausePanel: Phaser.GameObjects.Container;
   private readonly confirmPanel: Phaser.GameObjects.Container;
   private readonly confirmBody: Phaser.GameObjects.Text;
+  private pauseChallenge!: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene, onConfirm: () => void, onCancel: () => void) {
     this.pausePanel = this.buildPausePanel(scene);
@@ -57,6 +59,11 @@ export class PauseView {
   }
 
   setPaused(visible: boolean): void {
+    if (visible) {
+      this.pauseChallenge.setText(
+        hud.challenge ? `${hud.challenge.label}\n${hud.challenge.mods.join(' · ')}` : '',
+      );
+    }
     this.pausePanel.setVisible(visible);
   }
 
@@ -76,13 +83,13 @@ export class PauseView {
   }
 
   private buildPausePanel(scene: Phaser.Scene): Phaser.GameObjects.Container {
-    const bg = scene.add.rectangle(0, 0, 420, 150, 0x11111b, 0.9).setOrigin(0.5);
+    const bg = scene.add.rectangle(0, 0, 440, 200, 0x11111b, 0.9).setOrigin(0.5);
     bg.setStrokeStyle(1, 0x89b4fa);
     const title = scene.add
-      .text(0, -34, 'PAUSED', { fontFamily: MONO_FONT, fontSize: '26px', color: '#89b4fa', fontStyle: 'bold' })
+      .text(0, -62, 'PAUSED', { fontFamily: MONO_FONT, fontSize: '26px', color: '#89b4fa', fontStyle: 'bold' })
       .setOrigin(0.5);
     const body = scene.add
-      .text(0, 18, 'P / ESC resume\nQ quit to shell', {
+      .text(0, -6, 'P / ESC resume\nQ quit to shell', {
         fontFamily: MONO_FONT,
         fontSize: '15px',
         color: '#a6adc8',
@@ -90,6 +97,15 @@ export class PauseView {
         lineSpacing: 6,
       })
       .setOrigin(0.5);
-    return scene.add.container(0, 0, [bg, title, body]).setVisible(false);
+    this.pauseChallenge = scene.add
+      .text(0, 50, '', {
+        fontFamily: MONO_FONT,
+        fontSize: '12px',
+        color: '#ffe066',
+        align: 'center',
+        lineSpacing: 4,
+      })
+      .setOrigin(0.5);
+    return scene.add.container(0, 0, [bg, title, body, this.pauseChallenge]).setVisible(false);
   }
 }

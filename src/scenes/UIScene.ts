@@ -3,6 +3,7 @@ import { MONO_FONT, PALETTE, RUN } from '../config';
 import { sfx } from '../core/audio';
 import { applyTextResolution, setupFixedCamera, viewHeight, viewWidth } from '../core/hidpi';
 import { appendHistory, formatTime, writeRecord } from '../core/records';
+import { setRunUrlConfig } from '../core/runconfig';
 import { EV, bus, hud } from '../core/state';
 import type { RunReport } from '../core/state';
 import type { ChoiceCard } from '../systems/progression';
@@ -41,6 +42,7 @@ export class UIScene extends Phaser.Scene {
   private zoneText!: Phaser.GameObjects.Text;
   private themeText!: Phaser.GameObjects.Text;
   private focusText!: Phaser.GameObjects.Text;
+  private challengeText!: Phaser.GameObjects.Text;
   private objectivePanel!: Phaser.GameObjects.Container;
   private objectiveBg!: Phaser.GameObjects.Rectangle;
   private objectiveAccent!: Phaser.GameObjects.Rectangle;
@@ -77,6 +79,7 @@ export class UIScene extends Phaser.Scene {
   private cachedPassive = '';
   private cachedTheme = '';
   private cachedFocus = '';
+  private cachedChallenge = '';
   private overVisible = false;
   private victoryVisible = false;
   private report: RunReport | null = null;
@@ -134,6 +137,12 @@ export class UIScene extends Phaser.Scene {
       color: '#ffe066',
     });
     this.focusText.setVisible(false);
+    this.challengeText = this.add.text(16, 200, '', {
+      fontFamily: MONO_FONT,
+      fontSize: '13px',
+      color: '#ffe066',
+    });
+    this.challengeText.setVisible(false);
     this.timerText = this.add
       .text(0, 14, '00:00', { fontFamily: MONO_FONT, fontSize: '30px', color: '#cdd6f4', fontStyle: 'bold' })
       .setOrigin(0.5, 0);
@@ -348,6 +357,7 @@ export class UIScene extends Phaser.Scene {
         slots: hud.weaponSlots,
         rules: RUN.rulesVersion,
         build,
+        challenge: hud.challenge?.code ?? '',
       } as const;
       writeRecord(record);
       appendHistory({
@@ -355,10 +365,11 @@ export class UIScene extends Phaser.Scene {
         id: `${hud.runId}:${record.mode}:${record.result}`,
         at: Date.now(),
         seed: hud.seed,
-        challenge: '',
+        challenge: record.challenge,
         recap: '',
       });
     }
+    setRunUrlConfig(null);
     this.hideOverlay();
     this.scene.stop('Codex');
     this.scene.stop('Game');
@@ -425,6 +436,7 @@ export class UIScene extends Phaser.Scene {
       slots: payload.weaponSlots,
       rules: RUN.rulesVersion,
       build: payload.build,
+      challenge: payload.challenge?.code ?? '',
     } as const;
     const isRecord = writeRecord(record);
     this.report = payload;
@@ -441,7 +453,7 @@ export class UIScene extends Phaser.Scene {
       id: `${hud.runId}:${record.mode}:${record.result}`,
       at: Date.now(),
       seed: hud.seed,
-      challenge: '',
+      challenge: record.challenge,
       recap: json,
     });
     (window as unknown as { __reportJson?: string }).__reportJson = json;
@@ -582,6 +594,18 @@ export class UIScene extends Phaser.Scene {
     } else {
       this.focusText.setVisible(false);
       this.cachedFocus = '';
+    }
+
+    if (hud.challenge && !this.overVisible) {
+      const challenge = `# ${hud.challenge.label} · ${hud.challenge.mods.join(' · ')}`;
+      if (challenge !== this.cachedChallenge) {
+        this.cachedChallenge = challenge;
+        this.challengeText.setText(challenge);
+      }
+      this.challengeText.setVisible(true);
+    } else {
+      this.challengeText.setVisible(false);
+      this.cachedChallenge = '';
     }
 
     const timer = formatTime(hud.time);

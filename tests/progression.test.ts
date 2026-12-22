@@ -4,7 +4,13 @@ import { createRun } from '../src/core/state';
 import { PASSIVE_DEFS, PASSIVE_IDS } from '../src/data/passives';
 import { WEAPON_DEFS, WEAPON_IDS } from '../src/data/weapons';
 import { hud, syncHud } from '../src/core/state';
-import { applyUpgrade, pickChoices, toCard, xpForLevel } from '../src/systems/progression';
+import {
+  applyUpgrade,
+  pickChoices,
+  toCard,
+  upgradeWeight,
+  xpForLevel,
+} from '../src/systems/progression';
 
 describe('xp curve', () => {
   it('is strictly increasing', () => {
@@ -33,6 +39,24 @@ describe('xp curve', () => {
 });
 
 describe('pickChoices', () => {
+  it('never offers passives when a challenge disables them', () => {
+    const run = createRun(6, {
+      kind: 'custom',
+      seed: 1,
+      slots: 6,
+      rerolls: 0,
+      enemyTier: 0,
+      bossTier: 0,
+      passives: false,
+    });
+    run.weapons.dart = 1;
+    expect(upgradeWeight(run, 'cache')).toBe(0);
+    for (let seed = 1; seed < 20; seed++) {
+      const choices = pickChoices(run, new Rng(seed), 3);
+      expect(choices.every((id) => WEAPON_IDS.includes(id as never))).toBe(true);
+    }
+  });
+
   it('offers weapons only for the opening pick', () => {
     const run = createRun();
     const rng = new Rng(7);

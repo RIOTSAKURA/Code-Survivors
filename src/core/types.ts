@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { ItemId } from '../data/items';
+import type { RunConfig } from './runconfig';
 
 export type WeaponId = 'dart' | 'orbit' | 'bomb' | 'ray' | 'cone' | 'clone';
 
@@ -116,6 +117,7 @@ export interface RunState {
   skips: number;
   bossKills: number;
   endless: boolean;
+  config: RunConfig;
 }
 
 export interface Enemy {

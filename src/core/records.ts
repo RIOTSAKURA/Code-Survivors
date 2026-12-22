@@ -18,13 +18,13 @@ export interface RunRecord {
   slots: number;
   rules: number;
   build: string;
+  challenge: string;
 }
 
 export interface RunHistoryEntry extends RunRecord {
   id: string;
   at: number;
   seed: number;
-  challenge: string;
   recap: string;
 }
 
@@ -51,6 +51,7 @@ function normalize(value: unknown): RunRecord | null {
       typeof parsed.slots === 'number' && parsed.slots > 0 ? parsed.slots : RUN.weaponSlots,
     rules: typeof parsed.rules === 'number' ? parsed.rules : 1,
     build: typeof parsed.build === 'string' ? parsed.build : '',
+    challenge: typeof parsed.challenge === 'string' ? parsed.challenge : '',
   };
 }
 
@@ -84,6 +85,7 @@ function readLegacy(): RunRecord | null {
       slots: RUN.weaponSlots,
       rules: 1,
       build: typeof parsed.build === 'string' ? parsed.build : '',
+      challenge: '',
     };
   } catch {
     return null;
@@ -154,7 +156,7 @@ export function readRecords(): RecordBook {
 }
 
 function recordKey(record: RunRecord): string {
-  return `${record.mode}:${record.result}:${record.slots}`;
+  return `${record.mode}:${record.result}:${record.slots}:${record.challenge}`;
 }
 
 function isBetter(candidate: RunRecord, current: RunRecord): boolean {
@@ -225,21 +227,36 @@ function bestBy(
 export function bestClear(book: RecordBook): RunRecord | null {
   return bestBy(
     book.records,
-    (record) => record.mode === 'standard' && record.result === 'clear',
+    (record) => record.challenge === '' && record.mode === 'standard' && record.result === 'clear',
     true,
   );
 }
 
 export function bestEndless(book: RecordBook): RunRecord | null {
-  return bestBy(book.records, (record) => record.mode === 'endless', false);
+  return bestBy(
+    book.records,
+    (record) => record.challenge === '' && record.mode === 'endless',
+    false,
+  );
 }
 
 export function bestSurvival(book: RecordBook): RunRecord | null {
   const survivors = book.records.filter(
-    (record) => record.mode === 'standard' && record.result === 'defeat',
+    (record) => record.challenge === '' && record.mode === 'standard' && record.result === 'defeat',
   );
   if (book.legacy) survivors.push(book.legacy);
   return bestBy(survivors, () => true, false);
+}
+
+export function bestChallenge(book: RecordBook, challenge: string): RunRecord | null {
+  if (!challenge) return null;
+  const entries = book.records.filter((record) => record.challenge === challenge);
+  const clear = bestBy(
+    entries,
+    (record) => record.mode === 'standard' && record.result === 'clear',
+    true,
+  );
+  return clear ?? bestBy(entries, (record) => record.mode === 'standard', false);
 }
 
 export function formatTime(seconds: number): string {

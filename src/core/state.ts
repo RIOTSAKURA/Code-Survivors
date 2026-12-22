@@ -1,4 +1,6 @@
 import { PLAYER, RUN } from '../config';
+import { standardConfig } from './runconfig';
+import type { ChallengeSummary, RunConfig } from './runconfig';
 import type { RunState, RunSummary, Stats } from './types';
 
 export function createStats(): Stats {
@@ -32,8 +34,9 @@ export function createSummary(): RunSummary {
   };
 }
 
-export function createRun(weaponSlots = RUN.weaponSlots): RunState {
+export function createRun(weaponSlots = RUN.weaponSlots, config?: RunConfig): RunState {
   const stats = createStats();
+  const active = config ?? standardConfig(weaponSlots);
   return {
     stats,
     hp: stats.maxHp,
@@ -48,11 +51,12 @@ export function createRun(weaponSlots = RUN.weaponSlots): RunState {
     summary: createSummary(),
     pendingLevels: 0,
     over: false,
-    weaponSlots,
-    rerolls: RUN.rerolls,
+    weaponSlots: active.slots,
+    rerolls: active.rerolls,
     skips: RUN.skips,
     bossKills: 0,
     endless: false,
+    config: active,
   };
 }
 
@@ -141,6 +145,7 @@ export interface RunReport {
   summary: RunSummary;
   mode: 'standard' | 'endless';
   victory: boolean;
+  challenge: ChallengeSummary | null;
 }
 
 export interface HudState {
@@ -184,6 +189,7 @@ export interface HudState {
   zones: number;
   seed: number;
   runId: string;
+  challenge: ChallengeSummary | null;
   orbs: number;
   enemies: number;
   items: number;
@@ -230,6 +236,7 @@ export const hud: HudState = {
   zones: 0,
   seed: 0,
   runId: '',
+  challenge: null,
   orbs: 0,
   enemies: 0,
   items: 0,

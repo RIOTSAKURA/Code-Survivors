@@ -49,6 +49,7 @@ export function ownedPassiveCount(run: RunState): number {
 }
 
 export function upgradeWeight(run: RunState, id: UpgradeId): number {
+  if (!run.config.passives && PASSIVE_IDS.includes(id as PassiveId)) return 0;
   if (WEAPON_IDS.includes(id as WeaponId)) {
     const def = WEAPON_DEFS[id as WeaponId];
     const level = run.weapons[id as WeaponId] ?? 0;

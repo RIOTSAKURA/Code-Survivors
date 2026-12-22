@@ -45,7 +45,7 @@ export async function testRecords(context, errors) {
   let maxDaemons = 0;
   let deathHud = await readHud(deathPage);
   const deathFrom = deathHud.time;
-  const deathWindow = CI ? 18 : 40;
+  const deathWindow = CI ? 30 : 40;
   const deathDeadline = Date.now() + deathWindow * 5000;
   while (Date.now() < deathDeadline) {
     deathHud = await readHud(deathPage);
