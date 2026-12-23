@@ -1,3 +1,4 @@
+import { motion } from '../../core/quality';
 import { BREAKPOINT, COMBAT, DAEMON, DEADLOCK, PALETTE, PLAYER } from '../../config';
 import { EV, bus, hud } from '../../core/state';
 import type { Enemy } from '../../core/types';
@@ -217,10 +218,10 @@ export function updateBreakpointMarks(scene: GameContext): void {
       maxLife: 0.35,
       grow: 0.18,
     });
-    scene.cameras.main.shake(120, 0.004);
+    if (motion.shake) scene.cameras.main.shake(120, 0.004);
     bus.emit('sfx', 'explode');
     if (Math.hypot(game.playerX - mark.x, game.playerY - mark.y) <= mark.radius + PLAYER.radius) {
-      hurtPlayer(scene, Math.max(1, mark.damage - game.run.stats.armor), 'Breakpoint blast');
+      hurtPlayer(scene, Math.max(1, mark.damage - game.run.stats.armor), 'Breakpoint blast', mark);
     }
   }
 }

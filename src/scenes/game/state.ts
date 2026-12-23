@@ -104,6 +104,7 @@ export class GameState {
   knockVx = 0;
   knockVy = 0;
   gridSprite!: Phaser.GameObjects.TileSprite;
+  dangerGraphics!: Phaser.GameObjects.Graphics;
   beamGraphics!: Phaser.GameObjects.Graphics;
   focusGraphics!: Phaser.GameObjects.Graphics;
   rangeGraphics!: Phaser.GameObjects.Graphics;
@@ -154,6 +155,8 @@ export class GameState {
   gcSweeps = 0;
   typesafeShield = false;
   lastDamageAt = 0;
+  damageAngle?: number;
+  lastBlastShake = -1;
   shieldSprite: Phaser.GameObjects.Image | null = null;
   orbitPhase = 0;
   clonePhase = 0;

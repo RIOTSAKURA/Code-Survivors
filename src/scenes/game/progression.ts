@@ -1,3 +1,4 @@
+import { motion } from '../../core/quality';
 import { PALETTE, SPAWN } from '../../config';
 import { sfx } from '../../core/audio';
 import { EV, bus, hud, syncHud } from '../../core/state';
@@ -32,7 +33,7 @@ export function endRun(scene: GameContext): void {
   syncHud(game.run, game.xpNeed);
   game.fx.burst(game.playerX, game.playerY, PALETTE.cyan, 46, 340, 1.2, 1.1);
   game.fx.burst(game.playerX, game.playerY, PALETTE.red, 26, 240, 1.4, 1.2);
-  scene.cameras.main.shake(420, 0.013);
+  if (motion.shake) scene.cameras.main.shake(420, 0.013);
   bus.emit(EV.gameOver, buildRunReport(game.run, false));
 }
 

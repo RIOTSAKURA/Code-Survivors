@@ -23,3 +23,25 @@ export const graphics = {
     }
   },
 };
+
+const shakeKey = 'code-survivors:shake';
+
+function readShake(): boolean {
+  try {
+    return localStorage.getItem(shakeKey) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+export const motion = {
+  shake: readShake(),
+  toggle() {
+    this.shake = !this.shake;
+    try {
+      localStorage.setItem(shakeKey, this.shake ? 'on' : 'off');
+    } catch {
+      return;
+    }
+  },
+};

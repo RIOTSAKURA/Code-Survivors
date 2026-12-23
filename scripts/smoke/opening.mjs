@@ -41,6 +41,11 @@ export async function testOpening(context) {
   check(levels.size === 3 && await page.evaluate((initial) =>
     window.__menu.quality === initial && localStorage.getItem('code-survivors:graphics') === initial, quality),
     'graphics settings cycle through three saved levels');
+  await page.keyboard.press('KeyV');
+  await page.waitForFunction(() => localStorage.getItem('code-survivors:shake') === 'off');
+  await page.keyboard.press('KeyV');
+  check(await page.evaluate(() => localStorage.getItem('code-survivors:shake') === 'on'),
+    'menu toggles and saves camera shake');
   const fonts = await page.evaluate(() => {
     const ink = (family) => {
       const canvas = document.createElement('canvas');

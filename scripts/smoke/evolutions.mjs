@@ -98,7 +98,7 @@ export async function testBossReward(context) {
   while (Date.now() < rewardDeadline) {
     const hud = await readHud(rewardPage);
     if (hud.gameOver) break;
-    if (hud.choices > 0) {
+    if (hud.choices > 0 && hud.panel) {
       if (hud.panel === 'reward') {
         rewardSeen = hud;
         break;

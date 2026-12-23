@@ -1,3 +1,4 @@
+import { motion } from '../../core/quality';
 import { BOSS2, COMBAT, PALETTE, RARE, RUN } from '../../config';
 import { sfx } from '../../core/audio';
 import { EV, bus, hud } from '../../core/state';
@@ -6,7 +7,8 @@ import { ENEMY_DEFS } from '../../data/enemies';
 import { beginThemeRecovery } from '../../data/themes';
 import { RAY_LOCK } from '../../data/evolutions';
 import { rollBossRewards } from '../../data/rewards';
-import { WEAPON_IDS } from '../../data/weapons';
+import { weaponTier } from '../../systems/weaponArt';
+import { WEAPON_DEFS, WEAPON_IDS } from '../../data/weapons';
 import { PARALLEL_PASSIVE } from '../../data/passives';
 import { reflectBossHitCharge, reflectKillCharge } from '../../systems/reflectCharge';
 import { bossWeakActive, hitsWeakPoint } from './boss';
@@ -99,6 +101,14 @@ export function damageEnemy(
   if (dmg > effective) game.run.summary.overkill += dmg - effective;
   e.hp -= dmg;
   e.hitAt = now;
+  if (weaponSource && weaponSource !== 'bomb') {
+    const angle = Math.atan2(knockY, knockX);
+    const tier = weaponTier(game.run, weaponSource);
+    const color = WEAPON_DEFS[weaponSource].color;
+    const contact = weaponSource === 'orbit';
+    game.fx.impacts.add(contact ? hitX ?? e.x : e.x, contact ? hitY ?? e.y : e.y,
+      weaponSource, angle, color, (crit ? 1.22 : 0.9) + tier * 0.12);
+  }
   if (knockX !== 0 || knockY !== 0) {
     const resist = e.boss ? 0.06 : e.type === 'stack' ? 0.25 : 1;
     e.knockX += knockX * resist;
@@ -145,9 +155,12 @@ export function killEnemy(scene: GameContext, e: Enemy, dropLoot = true): void {
   }
   game.run.kills += 1;
   const def = ENEMY_DEFS[e.type];
-  game.fx.split(e.x, e.y, e.glyph, e.color);
+  game.fx.split(e.x, e.y, e.glyph, e.color, e.lastDamageSource === 'cone');
+  if (e.boss || e.elite) {
+    game.fx.impacts.add(e.x, e.y, e.boss ? 'collapse' : 'shell', 0, e.color, e.boss ? 94 : 42);
+  }
   if (e.boss || e.elite) game.fx.wave(e.x, e.y, e.color, e.boss ? 230 : 68);
-  game.fx.burst(e.x, e.y, e.color, e.boss ? 44 : e.elite ? 14 : 8, e.boss ? 380 : 200, 0.6, e.boss ? 1.3 : 0.75);
+  game.fx.burst(e.x, e.y, e.color, e.boss ? 44 : e.elite ? 14 : 6, e.boss ? 380 : 200, 0.6, e.boss ? 1.3 : 0.75);
   if (dropLoot && !e.summoned) {
     dropOrbs(scene, e.x, e.y, e.xp, e.boss);
     dropItem(scene, e.x, e.y);
@@ -162,7 +175,7 @@ export function killEnemy(scene: GameContext, e: Enemy, dropLoot = true): void {
     beginThemeRecovery(game.themeClock, COMBAT.recovery);
     game.nextBossAt = Math.max(game.nextBossAt, game.run.time + COMBAT.recovery);
     calmHazards(scene, COMBAT.hazardCalm);
-    scene.cameras.main.shake(500, 0.012);
+    if (motion.shake) scene.cameras.main.shake(500, 0.012);
     bus.emit(EV.banner, { text: `> kill -9 ${def.name}`, sub: '✓ terminated    /    memory released', ms: 1600 });
     game.pendingRewards = rollBossRewards(game.run, game.rng, game.pendingEvolutions);
     game.rewardSource = 'boss';

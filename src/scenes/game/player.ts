@@ -1,3 +1,4 @@
+import { motion } from '../../core/quality';
 import Phaser from 'phaser';
 import { PALETTE, PLAYER, RARE, TEX_SCALE, WORLD } from '../../config';
 import { EV, bus, hud } from '../../core/state';
@@ -21,6 +22,7 @@ export function damageOverTime(scene: GameContext, amount: number, source = 'Haz
     breakShield(scene);
     return;
   }
+  game.damageAngle = undefined;
   game.run.hp -= incoming;
   if (game.run.hp <= 0) {
     game.run.hp = 0;
@@ -231,6 +233,7 @@ function breakShield(scene: GameContext): void {
   const game = scene.session;
   game.typesafeShield = false;
   game.reflectShieldActive = false;
+  game.damageAngle = undefined;
   game.lastDamageAt = game.run.time;
   game.fx.burst(game.playerX, game.playerY, PALETTE.white, 20, 260, 0.55, 0.9);
   game.fx.wave(game.playerX, game.playerY, PALETTE.cyan, 76, true);
@@ -239,7 +242,7 @@ function breakShield(scene: GameContext): void {
   bus.emit('sfx', 'hit');
 }
 
-export function hurtPlayer(scene: GameContext, damage: number, source = 'Hazard'): boolean {
+export function hurtPlayer(scene: GameContext, damage: number, source = 'Hazard', origin?: { x: number; y: number }): boolean {
   const game = scene.session;
   if (game.run.over) return false;
   const hit = resolveDirectHit(
@@ -257,10 +260,11 @@ export function hurtPlayer(scene: GameContext, damage: number, source = 'Hazard'
     return true;
   }
   const incoming = Math.max(1, damage * eventDamageTakenMult(scene));
+  game.damageAngle = origin ? Math.atan2(origin.y - game.playerY, origin.x - game.playerX) : undefined;
   game.run.hp -= incoming;
   game.lastDamageAt = game.run.time;
   hud.damageFlash = 1;
-  scene.cameras.main.shake(160, 0.006);
+  if (motion.shake) scene.cameras.main.shake(160, 0.006);
   game.fx.text(game.playerX, game.playerY - 34, 'ERROR', '#ff0040', 16);
   game.fx.burst(game.playerX, game.playerY, PALETTE.red, 10, 180, 0.5, 0.7);
   if (game.run.hp <= 0) {

@@ -121,7 +121,12 @@ export function updateEnemies(scene: GameContext, dt: number): void {
     if (e.sprite) {
       e.sprite.setPosition(e.x, e.y);
       const flash = time - e.hitAt < 0.09;
-      e.sprite.setTint(flash ? PALETTE.white : e.color);
+      e.sprite.setTint(flash ? (e.lastDamageSource === 'cone' ? 0xa1abbe : PALETTE.white) : e.color);
+      if (!e.boss && e.type !== 'memleak' && time - e.hitAt < 0.2) {
+        const squash = flash && (e.lastDamageSource === 'bomb' || e.lastDamageSource === 'cone') ? 0.16 : 0;
+        const scale = TEX_SCALE * (e.elite ? 1.25 : 1);
+        e.sprite.setScale(scale * (1 + squash), scale * (1 - squash));
+      }
     }
 
     const touchDist = e.radius + PLAYER.radius;
@@ -189,7 +194,7 @@ function touchPlayer(scene: GameContext, e: Enemy): void {
   const game = scene.session;
   const buff = (e.empoweredUntil ?? 0) > game.run.time ? DAEMON.damage : 1;
   const damage = Math.max(1, e.damage * buff - game.run.stats.armor);
-  if (!hurtPlayer(scene, damage, ENEMY_DEFS[e.type].name)) return;
+  if (!hurtPlayer(scene, damage, ENEMY_DEFS[e.type].name, e)) return;
   const dx = game.playerX - e.x;
   const dy = game.playerY - e.y;
   const d = Math.hypot(dx, dy) || 1;

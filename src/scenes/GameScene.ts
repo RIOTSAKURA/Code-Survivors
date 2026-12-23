@@ -128,6 +128,8 @@ export class GameScene extends Phaser.Scene {
     game.gcSweeps = 0;
     game.typesafeShield = false;
     game.lastDamageAt = 0;
+    game.damageAngle = undefined;
+    game.lastBlastShake = -1;
     game.shieldSprite = null;
     game.orbitPhase = 0;
     game.clonePhase = 0;
@@ -213,10 +215,11 @@ export class GameScene extends Phaser.Scene {
     applyQaEvent(this);
 
     game.rangeGraphics = this.add.graphics().setDepth(DEPTH.ground + 1);
+    game.dangerGraphics = this.add.graphics().setDepth(DEPTH.particle + 1.5);
     game.beamGraphics = this.add.graphics().setDepth(DEPTH.beam).setBlendMode(Phaser.BlendModes.ADD);
     game.focusGraphics = this.add.graphics().setDepth(DEPTH.beam - 0.5).setBlendMode(Phaser.BlendModes.ADD);
 
-    game.playerSprite = this.add.image(game.playerX, game.playerY, 'player').setDepth(DEPTH.player);
+    game.playerSprite = this.add.image(game.playerX, game.playerY, 'player').setDepth(DEPTH.particle + 0.5);
     game.playerSprite.setBlendMode(Phaser.BlendModes.NORMAL);
     game.playerSprite.setTint(PALETTE.cyan);
 

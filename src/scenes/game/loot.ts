@@ -1,3 +1,4 @@
+import { motion } from '../../core/quality';
 import { DEPTH, ITEM, ORB, PALETTE, PLAYER, SPAWN, TEX_SCALE } from '../../config';
 import { EV, bus, hud } from '../../core/state';
 import { ITEM_DEFS, pickItemDrop } from '../../data/items';
@@ -121,7 +122,7 @@ function empBlast(scene: GameContext): void {
   if (boss && !boss.dead) {
     damageEnemy(scene, boss, boss.maxHp * ITEM.empBossPct, true, 0, 0, true, 'item');
   }
-  scene.cameras.main.shake(420, 0.016);
+  if (motion.shake) scene.cameras.main.shake(420, 0.016);
   hud.damageFlash = 1;
   game.beams.push({
     kind: 'ring',

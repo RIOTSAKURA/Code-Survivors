@@ -1,11 +1,7 @@
-import { processor } from './ui/Processor';
-import { graphics } from '../core/quality';
+import { MenuBattle } from './ui/MenuBattle';
+import { graphics, motion } from '../core/quality';
 import Phaser from 'phaser';
 import { MONO_FONT, TEX_SCALE } from '../config';
-import { ImagePool } from '../core/pool';
-import { Rng } from '../core/rng';
-import { ENEMY_DEFS, SPAWN_POOL } from '../data/enemies';
-import { Fx } from '../systems/fx';
 import { sfx } from '../core/audio';
 import { applyTextResolution, setupFixedCamera, viewHeight, viewWidth } from '../core/hidpi';
 import {
@@ -28,34 +24,11 @@ import {
 } from '../core/runconfig';
 import type { RunConfig } from '../core/runconfig';
 
-interface Marcher {
-  x: number;
-  y: number;
-  speed: number;
-  stopX: number;
-  sprite: Phaser.GameObjects.Image;
-}
-
-interface MarcherKind {
-  key: string;
-  color: number;
-  scale: number;
-  rush: number;
-}
-
-const MOB_DEPTH = 1;
-const BOSS_ODDS = 0.07;
-
 export class MenuScene extends Phaser.Scene {
   private codexButton!: Phaser.GameObjects.Rectangle;
-  private tracer!: Phaser.GameObjects.Graphics;
+  private battle!: MenuBattle;
   private backdrop!: Phaser.GameObjects.TileSprite;
   private container!: Phaser.GameObjects.Container;
-  private rng = new Rng();
-  private marchers: Marcher[] = [];
-  private marcherSprites!: ImagePool;
-  private fx!: Fx;
-  private kinds: MarcherKind[] = [];
   private dailyCode = '';
   private dailyDate = '';
   private sharedCode: string | null = null;
@@ -65,8 +38,6 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.rng = new Rng();
-    this.marchers = [];
     setupFixedCamera(this.cameras.main);
     const view = { w: viewWidth(this.cameras.main), h: viewHeight(this.cameras.main) };
 
@@ -75,17 +46,6 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0)
       .setTileScale(TEX_SCALE, TEX_SCALE)
       .setAlpha(0.85);
-
-    this.fx = new Fx(this, { images: 320, texts: 8 });
-    this.marcherSprites = new ImagePool(this, 48, MOB_DEPTH, Phaser.BlendModes.ADD);
-    this.tracer = this.add.graphics().setDepth(2);
-    this.buildMarcherKinds();
-    for (let i = 0; i < 7; i++) this.spawnMarcher(true);
-    this.time.addEvent({
-      delay: 320,
-      loop: true,
-      callback: () => this.spawnSquad(),
-    });
 
     this.container = this.add.container(0, 0).setDepth(10);
 
@@ -118,9 +78,7 @@ export class MenuScene extends Phaser.Scene {
     for (let i = 0; i < 3; i++) box(-564 + i * 16, -361, 9, 9, [0xff647c, 0xffd166, 0x50e69a][i]);
     text(-495, -361, '~/code-survivors   /   main', 14, muted);
     text(564, -361, '●  SYSTEM ONLINE', 14, mint).setOrigin(1, 0.5);
-    const chip = processor(this).setPosition(291, -114);
-    this.container.add(chip);
-    this.tweens.add({ targets: chip, y: -124, duration: 2200, ease: 'Sine.inOut', yoyo: true, repeat: -1 });
+    this.battle = new MenuBattle(this, this.container);
     text(-564, -284, '01   /   ARCADE   +   SURVIVAL', 15, mint, true);
     const title = text(-570, -202, 'CODE', 108, paper, true);
     title.setLetterSpacing(-5);
@@ -169,6 +127,12 @@ export class MenuScene extends Phaser.Scene {
     refresh();
     this.input.keyboard!.on('keydown-G', cycle);
     quality.setInteractive({ useHandCursor: true }).on('pointerdown', cycle);
+    const shake = text(-362, 266, '', 13, muted);
+    const shakeLabel = () => shake.setText(`[ V ]  SHAKE  ${motion.shake ? 'ON' : 'OFF'}`);
+    const toggleShake = () => { motion.toggle(); shakeLabel(); };
+    shakeLabel();
+    shake.setInteractive({ useHandCursor: true }).on('pointerdown', toggleShake);
+    this.input.keyboard!.on('keydown-V', toggleShake);
     const audio = text(-564, 266, '', 13, muted);
     const audioLabel = () => audio.setText(`[ M ]  AUDIO  ${sfx.enabled ? 'ON' : 'OFF'}`);
     const toggleAudio = () => { sfx.toggle(); audioLabel(); };
@@ -231,81 +195,8 @@ export class MenuScene extends Phaser.Scene {
     this.container.setPosition(w / 2, h / 2).setScale(Math.min(1.24, w / 1260, h / 822));
   }
 
-  private buildMarcherKinds(): void {
-    this.kinds = SPAWN_POOL.map((id) => {
-      const def = ENEMY_DEFS[id];
-      return { key: `e_${id}`, color: def.color, scale: 1, rush: 90 + def.speed * 0.9 };
-    });
-    const boss = ENEMY_DEFS.boss;
-    this.kinds.push({ key: 'e_boss', color: boss.color, scale: 0.5, rush: 70 });
-  }
-
-  private spawnSquad(): void {
-    const wave = this.rng.chance(0.22) ? 3 : 1;
-    for (let i = 0; i < wave; i++) this.spawnMarcher(false);
-  }
-
-  private spawnMarcher(spreadIn: boolean): void {
-    const view = { w: viewWidth(this.cameras.main), h: viewHeight(this.cameras.main) };
-    const centre = view.w / 2;
-    const boss = this.rng.chance(BOSS_ODDS);
-    const kind = boss ? this.kinds[this.kinds.length - 1] : this.rng.pick(this.kinds.slice(0, -1));
-    const fromLeft = this.rng.chance(0.5);
-    const y = this.rng.range(view.h * 0.08, view.h * 0.92);
-    const start = fromLeft ? -60 : view.w + 60;
-    const x = spreadIn ? this.rng.range(start, fromLeft ? centre * 0.35 : view.w - centre * 0.35) : start;
-    const gap = this.rng.range(0.27, 0.42) * view.w;
-
-    const sprite = this.marcherSprites.acquire();
-    sprite.setTexture(kind.key);
-    sprite.setTint(kind.color);
-    sprite.setScale(kind.scale * TEX_SCALE * this.rng.range(0.9, 1.15));
-    sprite.setPosition(x, y);
-    sprite.setAlpha(this.rng.range(0.09, 0.23));
-
-    this.marchers.push({
-      x,
-      y,
-      speed: kind.rush * this.rng.range(0.85, 1.3),
-      stopX: fromLeft ? centre - gap / 2 : centre + gap / 2,
-      sprite,
-    });
-  }
-
-  private updateMarchers(dt: number): void {
-    this.tracer.clear();
-    const phase = (this.time.now % 1200) / 1200;
-    const originX = this.container.x + 291 * this.container.scaleX;
-    const originY = this.container.y - 180 * this.container.scaleY;
-    if (graphics.level && phase < 0.65 && this.marchers.length) {
-      const target = this.marchers[0];
-      const progress = Math.min(1, phase * 1.9);
-      const x = originX + (target.x - originX) * progress;
-      const y = originY + (target.y - originY) * progress;
-      this.tracer.lineStyle(1, 0x62f4ff, 0.18).lineBetween(originX, originY, x, y);
-      this.tracer.fillStyle(0x62f4ff, 0.8).fillCircle(x, y, 2);
-      if (progress === 1) this.tracer.lineStyle(2, 0xff647c, 0.5).strokeCircle(x, y, 8 + 84 * (phase - 0.52));
-    }
-    for (let i = this.marchers.length - 1; i >= 0; i--) {
-      const m = this.marchers[i];
-      const dir = Math.sign(m.stopX - m.x);
-      const remaining = Math.abs(m.stopX - m.x);
-      const boost = remaining < 320 ? 1.6 : 1;
-      m.x += dir * m.speed * boost * dt;
-      m.sprite.setPosition(m.x, m.y);
-      m.sprite.setRotation(dir * 0.12);
-      if (remaining < 26) {
-        this.fx.burst(m.x, m.y, m.sprite.tintTopLeft, 2, 230, 0.55, 0.7);
-        this.marcherSprites.release(m.sprite);
-        const last = this.marchers.pop()!;
-        if (i < this.marchers.length) this.marchers[i] = last;
-      }
-    }
-    this.fx.update(dt);
-  }
-
   override update(_time: number, delta: number): void {
-    this.updateMarchers(Math.min(delta / 1000, 1 / 30));
+    this.battle.update(Math.min(delta / 1000, 1 / 30));
     const menuHook = window as unknown as {
       __menu?: {
         codex: { x: number; y: number };
@@ -323,8 +214,8 @@ export class MenuScene extends Phaser.Scene {
         y: this.container.y + this.codexButton.y * this.container.scaleY,
       },
       quality: graphics.label,
-      marchers: this.marchers.length,
-      particles: this.fx.particleCount,
+      marchers: this.battle.marchers,
+      particles: this.battle.particles,
       dailyCode: this.dailyCode,
       dailyDate: this.dailyDate,
       sharedCode: this.sharedCode,

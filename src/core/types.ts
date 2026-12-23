@@ -203,6 +203,7 @@ export interface Orbiter {
 }
 
 export interface Clone {
+  bornAt: number;
   angle: number;
   distance: number;
   x: number;
@@ -253,7 +254,7 @@ export interface Particle {
 }
 
 export interface Beam {
-  kind: 'ray' | 'cone' | 'ring';
+  kind: 'ray' | 'cone' | 'ring' | 'blast';
   x: number;
   y: number;
   angle: number;

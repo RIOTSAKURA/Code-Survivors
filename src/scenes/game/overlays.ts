@@ -1,3 +1,5 @@
+import { graphics } from '../../core/quality';
+import { weaponTier } from '../../systems/weaponArt';
 import Phaser from 'phaser';
 import { BOSS2, BREAKPOINT, CONE_WALL, DAEMON, PALETTE, TERRAIN } from '../../config';
 import { BOMB_BURN, BOMB_CHAIN } from '../../data/evolutions';
@@ -134,9 +136,9 @@ export function drawEmpoweredEnemies(scene: GameContext, time: number): void {
   }
 }
 
-export function drawBreakpointMarks(scene: GameContext, time: number): void {
+function drawBreakpointMarks(scene: GameContext, time: number): void {
   const game = scene.session;
-  const g = game.zoneGraphics;
+  const g = game.dangerGraphics;
   for (const mark of game.breakpointMarks) {
     const progress = Phaser.Math.Clamp((time - mark.at) / BREAKPOINT.arm, 0, 1);
     const pulse = 0.5 + 0.5 * Math.sin(time * 18);
@@ -166,6 +168,12 @@ export function drawEvolvedBlasts(scene: GameContext, time: number): void {
     g.fillCircle(patch.x, patch.y, patch.radius);
     g.lineStyle(2, PALETTE.orange, 0.25 + 0.25 * life);
     g.strokeCircle(patch.x, patch.y, patch.radius);
+    for (let j = 0; j < graphics.level * 10; j++) {
+      const a = j * 2.4;
+      const r = patch.radius * (0.86 + 0.1 * Math.sin(time * 8 + j));
+      g.fillStyle(j % 3 ? 0xff824d : 0xffcc6c, 0.72 * life)
+        .fillRect(patch.x + r * Math.cos(a) - 3, patch.y + r * Math.sin(a) - 2, 6, 4);
+    }
   }
   for (const blast of game.chainBlasts) {
     const progress = Phaser.Math.Clamp(1 - (blast.at - time) / BOMB_CHAIN.delay, 0, 1);
@@ -211,35 +219,45 @@ export function drawBeams(scene: GameContext): void {
   for (const b of game.beams) {
     const t = Math.max(0, b.life / b.maxLife);
     if (b.kind === 'ray') {
-      const cos = Math.cos(b.angle);
-      const sin = Math.sin(b.angle);
-      if (game.run.evolutions.ray) {
-        for (let i = 34; i < b.length; i += 37) {
-          const x = b.x + cos * i;
-          const y = b.y + sin * i;
-          g.lineStyle(3, PALETTE.green, t).lineBetween(x - sin * 10, y + cos * 10, x + sin * 10, y - cos * 10);
+      const tier = weaponTier(game.run, 'ray');
+      const width = b.width * Math.min(1, t * 2, 0.48 + (1 - t) * 5);
+      g.save().translateCanvas(b.x, b.y).rotateCanvas(b.angle);
+      g.fillStyle(b.color, (0.16 + tier * 0.035) * t).fillRect(0, -width / 2, b.length, width);
+      g.lineStyle((4 + tier) * t, b.color, 0.85).lineBetween(0, 0, b.length, 0);
+      g.lineStyle(1 + tier * 0.5, 0xffffff, t).lineBetween(0, 0, b.length, 0);
+      if (tier >= 1 && graphics.level) {
+        for (let j = 0; j < Math.min(tier, 2); j++) {
+          const offset = (1 - t) * b.length * 0.68;
+          const y = (j ? -1 : 1) * width * 0.4;
+          g.lineStyle(1.5, b.color, t).lineBetween(offset, y, offset + b.length * 0.32, y);
         }
       }
-      const half = b.width * 0.5 * (0.6 + 0.4 * t);
-      const x1 = b.x - sin * half;
-      const y1 = b.y + cos * half;
-      const x2 = b.x + sin * half;
-      const y2 = b.y - cos * half;
-      g.fillStyle(b.color, 0.35 * t);
-      g.fillPoints(
-        [
-          new Phaser.Geom.Point(x1, y1),
-          new Phaser.Geom.Point(x1 + cos * b.length, y1 + sin * b.length),
-          new Phaser.Geom.Point(x2 + cos * b.length, y2 + sin * b.length),
-          new Phaser.Geom.Point(x2, y2),
-        ],
-        true,
-      );
-      g.lineStyle(3, 0xffffff, 0.75 * t);
-      g.beginPath();
-      g.moveTo(b.x, b.y);
-      g.lineTo(b.x + cos * b.length, b.y + sin * b.length);
-      g.strokePath();
+      if (tier === 3) {
+        for (let i = 34; i < b.length; i += 64) {
+          g.lineStyle(2, b.color, t).lineBetween(i - 4, width / 2, i + 4, -width / 2);
+        }
+      }
+      g.restore();
+    } else if (b.kind === 'blast') {
+      const tier = weaponTier(game.run, 'bomb');
+      const f = 1 - t;
+      const r = b.length * (1 - (1 - Math.min(1, f * 3.5)) ** 2);
+      g.fillStyle(0xffb04c, 0.17 * t * t).fillCircle(b.x, b.y, r);
+      if (f < 0.32) {
+        g.fillStyle(0xffefbc, 0.8 * (1 - f / 0.32)).fillCircle(b.x, b.y, b.length * 0.23);
+      }
+      g.lineStyle((3 + tier) * t, b.color, t).strokeCircle(b.x, b.y, r);
+      for (let j = 0; j < graphics.level; j++) {
+        g.lineStyle(2, 0xffcf78, t * 0.7).strokeCircle(b.x, b.y, r * (0.82 - j * 0.2));
+      }
+      if (graphics.level || tier === 3) {
+        const n = 10 + tier * 4;
+        for (let j = 0; j < n; j++) {
+          const a = TAU * j / n;
+          g.lineStyle(3, 0xffd076, t).lineBetween(b.x + r * Math.cos(a), b.y + r * Math.sin(a),
+            b.x + r * Math.cos(a + 4 / n), b.y + r * Math.sin(a + 4 / n));
+        }
+      }
     } else if (b.kind === 'ring') {
       const radius = b.length * (1 + (b.grow ?? 0) * (1 - t));
       g.lineStyle(Math.max(1, b.width * t), b.color, 0.9 * t);
@@ -254,7 +272,22 @@ export function drawBeams(scene: GameContext): void {
         const a = b.angle - b.spread / 2 + (b.spread * i) / steps;
         points.push(new Phaser.Geom.Point(b.x + Math.cos(a) * radius, b.y + Math.sin(a) * radius));
       }
-      if (game.run.evolutions.cone && b.spread < TAU - 0.1) {
+      const tier = weaponTier(game.run, 'cone');
+      g.save().translateCanvas(b.x, b.y).rotateCanvas(b.angle);
+      const reach = radius * (0.62 + 0.35 * (1 - t));
+      const half = b.spread * 0.42;
+      for (const offset of [0, -12]) {
+        g.lineStyle(2 + tier, 0xe2ebff, t).beginPath()
+          .arc(0, 0, reach + offset, -half, half).strokePath();
+      }
+      for (let i = 0; i < 2 + tier * graphics.level; i++) {
+        const a = -half + 2 * half * i / (1 + tier * graphics.level);
+        const x = reach * Math.cos(a);
+        const y = reach * Math.sin(a);
+        g.lineStyle(2, b.color, t).lineBetween(x - 16, y + 8, x + 4, y - 8);
+      }
+      g.restore();
+      if (game.run.evolutions.cone) {
         for (let i = 1; i < steps; i++) {
           const p = points[i];
           g.lineStyle(2, b.color, t).lineBetween(p.x - 3, p.y + 5, p.x + 3, p.y - 5);
@@ -266,12 +299,14 @@ export function drawBeams(scene: GameContext): void {
       g.strokePoints(points, true);
     }
   }
+  game.dangerGraphics.clear();
+  drawBreakpointMarks(scene, game.run.time);
   drawDeadlockLinks(scene, game.run.time);
 }
 
 function drawDeadlockLinks(scene: GameContext, time: number): void {
   const game = scene.session;
-  const g = game.beamGraphics;
+  const g = game.dangerGraphics;
   for (const link of game.deadlockLinks) {
     const a = findEnemy(scene, link.aId);
     const b = findEnemy(scene, link.bId);

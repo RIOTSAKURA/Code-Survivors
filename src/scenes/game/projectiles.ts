@@ -1,3 +1,5 @@
+import { motion } from '../../core/quality';
+import { bombHeight } from '../../systems/weaponArt';
 import Phaser from 'phaser';
 import { DEPTH, PALETTE, PLAYER, RARE, WORLD } from '../../config';
 import { bus } from '../../core/state';
@@ -27,14 +29,15 @@ export function updateProjectiles(scene: GameContext, dt: number): void {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
     }
+    const py = p.y - bombHeight(p.life, p.fuse, p.hold);
     p.trailAt -= dt;
     if (p.sprite) {
-      p.sprite.setPosition(p.x, p.y);
-      p.sprite.setRotation(holding ? game.run.time * 8 : Math.atan2(p.vy, p.vx));
+      p.sprite.setPosition(p.x, py);
+      p.sprite.setRotation(p.blast ? (holding ? game.run.time * 8 : 0) : Math.atan2(p.vy, p.vx));
     }
-    if (p.trailAt <= 0) {
+    if (p.trailAt <= 0 && (p.hostile || p.blast || p.reflected)) {
       p.trailAt = 0.035;
-      game.fx.trail(p.x, p.y, p.color, p.hostile ? 0.5 : 0.45);
+      game.fx.trail(p.x, py, p.color, p.hostile ? 0.5 : 0.45);
     }
 
     if (p.fuse > 0) continue;
@@ -47,6 +50,7 @@ export function updateProjectiles(scene: GameContext, dt: number): void {
         hurtPlayer(scene,
           Math.max(1, p.damage - stats.armor),
           p.sourceLabel ?? 'Hostile projectile',
+          p,
         );
         game.fx.burst(p.x, p.y, p.color, 8, 160, 0.4, 0.6);
       }
@@ -126,6 +130,7 @@ function bounceDart(scene: GameContext, p: Projectile, from: Enemy): boolean {
   if (!best) return false;
   const angle = Math.atan2(best.y - from.y, best.x - from.x);
   const speed = Math.hypot(p.vx, p.vy) || 1;
+  game.fx.impacts.add(from.x, from.y, 'bounce', Math.atan2(-p.vy, -p.vx), PALETTE.cyan);
   p.bounces = (p.bounces ?? 1) - 1;
   p.damage *= DART_BOUNCE.scale;
   p.x = from.x;
@@ -207,7 +212,7 @@ function explode(scene: GameContext, p: Projectile): void {
   const blast = damageBlast(scene, p.x, p.y, p.blast, p.damage, 'bomb');
   game.fx.burst(p.x, p.y, PALETTE.orange, 18, 300, 0.55, 0.9);
   game.beams.push({
-    kind: 'cone',
+    kind: 'blast',
     x: p.x,
     y: p.y,
     angle: 0,
@@ -215,10 +220,16 @@ function explode(scene: GameContext, p: Projectile): void {
     width: 0,
     spread: TAU,
     color: PALETTE.orange,
-    life: 0.22,
-    maxLife: 0.22,
+    life: 0.45,
+    maxLife: 0.45,
   });
-  if (blast.hits > 0) bus.emit('sfx', 'explode');
+  if (blast.hits > 0) {
+    bus.emit('sfx', 'explode');
+    if (motion.shake && game.run.time - game.lastBlastShake > 0.7) {
+      scene.cameras.main.shake(75, 0.0015);
+      game.lastBlastShake = game.run.time;
+    }
+  }
   if (game.run.evolutions.bomb === 'bomb_burn') {
     addBurnPatch(scene, p.x, p.y, p.blast, p.damage);
   } else if (game.run.evolutions.bomb === 'bomb_chain') {
@@ -376,7 +387,13 @@ export function spawnProjectile(scene: GameContext, config: {
   const sprite = game.images.acquire();
   sprite.setTexture(config.texture);
   sprite.setTint(config.color);
-  sprite.setDepth(DEPTH.projectile);
+  sprite.setDepth(config.hostile ? DEPTH.particle + 1 : DEPTH.projectile);
+  if (!config.hostile && config.weapon) {
+    const angle = Math.atan2(config.vy, config.vx);
+    const offset = config.weapon === 'clone' ? 13 : 28;
+    game.fx.impacts.add(config.x + offset * Math.cos(angle), config.y + offset * Math.sin(angle),
+      'muzzle', angle, config.color);
+  }
   sprite.setPosition(config.x, config.y);
   game.projectiles.push({
     x: config.x,

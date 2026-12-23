@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONE_WALL, DEPTH, FOCUS, PALETTE, SHIELD, SPAWN } from '../../config';
+import { CONE_WALL, DEPTH, FOCUS, PALETTE, SHIELD, SPAWN, TEX_SCALE } from '../../config';
 import { findNearestMany } from '../../core/grid';
 import { bus } from '../../core/state';
 import type { Enemy, WeaponId } from '../../core/types';
@@ -509,7 +509,8 @@ function reflectAt(scene: GameContext, x: number, y: number): void {
     p.reflected = true;
     p.color = PALETTE.green;
     p.life = Math.max(p.life, SHIELD.reflectMinLife);
-    if (p.sprite) p.sprite.setTint(PALETTE.green);
+    if (p.sprite) p.sprite.setTint(PALETTE.green).setDepth(DEPTH.projectile);
+    game.fx.wave(p.x, p.y, PALETTE.blue, evolved ? 46 : 32, true);
     game.fx.burst(p.x, p.y, PALETTE.green, 4, 170, 0.3, 0.5);
     bus.emit('sfx', 'hit');
   }
@@ -520,7 +521,10 @@ function syncClones(scene: GameContext, level: number, dt: number): void {
   const count = cloneCount(level);
   while (game.clones.length > count) {
     const c = game.clones.pop()!;
-    if (c.sprite) game.images.release(c.sprite);
+    if (c.sprite) {
+      game.fx.impacts.add(c.x, c.y, 'clone', c.angle, PALETTE.purple);
+      game.images.release(c.sprite);
+    }
   }
   game.clonePhase = (game.clonePhase + CLONE_SPIN * dt) % TAU;
   const slots = ringSlotAngles(count, game.clonePhase);
@@ -535,6 +539,7 @@ function syncClones(scene: GameContext, level: number, dt: number): void {
       distance: CLONE_DISTANCE,
       x: game.playerX,
       y: game.playerY,
+      bornAt: game.run.time,
       fireAt: 0.4,
       damage: cloneDamage(level),
       sprite,
@@ -561,7 +566,8 @@ function syncClones(scene: GameContext, level: number, dt: number): void {
     c.y = game.playerY + Math.sin(c.angle) * c.distance;
     if (c.sprite) {
       c.sprite.setPosition(c.x, c.y);
-      c.sprite.setAlpha(0.55 + 0.45 * Math.sin(game.run.time * 6 + i));
+      c.sprite.setScale(Math.min(1, 0.25 + (game.run.time - c.bornAt) * 3) * TEX_SCALE);
+      c.sprite.setAlpha(0.72 + 0.18 * Math.sin(game.run.time * 6 + i));
     }
     c.fireAt -= dt;
     if (c.fireAt <= 0) {

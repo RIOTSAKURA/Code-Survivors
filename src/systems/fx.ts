@@ -1,3 +1,4 @@
+import { Impacts } from './impacts';
 import { graphics } from '../core/quality';
 import Phaser from 'phaser';
 import { DEPTH, MONO_FONT, TEX_SCALE } from '../config';
@@ -17,6 +18,7 @@ interface Floater {
 const limits = [140, 430, 900];
 
 export class Fx {
+  readonly impacts = new Impacts();
   private particles: Particle[] = [];
   private floaters: Floater[] = [];
   private readonly waves: { x: number; y: number; color: number; radius: number; age: number; hex: boolean }[] = [];
@@ -71,11 +73,11 @@ export class Fx {
     });
   }
 
-  split(x: number, y: number, word: string, color: number): void {
-    if (!graphics.level || this.particles.length > 260) return;
-    for (let i = 0; i < word.length; i++) {
+  split(x: number, y: number, word: string, color: number, slash = false): void {
+    if (this.particles.length > 260) return;
+    for (let i = 0; i < Math.min(word.length, graphics.level ? 10 : 2); i++) {
       const offset = i - (word.length - 1) / 2;
-      this.spawnParticle(x + offset * 10, y, offset * 60, i % 2 ? 65 : -65, color, 0.42, 0.9, 0.94, 'split_' + word[i]);
+      this.spawnParticle(x + offset * 10, y, slash ? (i % 2 ? 150 : -150) : offset * 60, i % 2 ? 65 : -65, color, 0.42, 0.9, 0.94, 'split_' + word[i]);
     }
   }
 
@@ -131,6 +133,7 @@ export class Fx {
 
   update(dt: number): void {
     this.rings.clear();
+    this.impacts.draw(this.rings, dt);
     for (let i = this.waves.length - 1; i >= 0; i--) {
       const wave = this.waves[i];
       wave.age += dt * 1.8;
@@ -191,6 +194,9 @@ export class Fx {
   }
 
   clear(): void {
+    this.impacts.clear();
+    this.waves.length = 0;
+    this.rings.clear();
     for (const p of this.particles) {
       if (p.sprite) this.images.release(p.sprite);
     }

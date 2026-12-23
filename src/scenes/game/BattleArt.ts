@@ -1,3 +1,4 @@
+import { weaponTier } from '../../systems/weaponArt';
 import type Phaser from 'phaser';
 import { MONO_FONT, PALETTE, TEX_SCALE } from '../../config';
 import { graphics } from '../../core/quality';
@@ -33,7 +34,7 @@ export class BattleArt {
   private readonly echoes;
   private readonly trail;
   private lastTrail = 0;
-  private lastCode = 0;
+  private readonly cloneEchoes: Phaser.GameObjects.Image[] = [];
 
   constructor(private readonly scene: GameContext) {
     this.core = scene.add.graphics().setDepth(9.6);
@@ -91,6 +92,10 @@ export class BattleArt {
     }
     if (hurt) {
       const pulse = Math.min(1, (t - game.lastDamageAt) * 2.6);
+      if (game.damageAngle !== undefined && pulse < 1) {
+        g.lineStyle(5, PALETTE.red, 1 - pulse);
+        arc(g, x, y, 42 + pulse * 14, game.damageAngle - 0.55, 1.1);
+      }
       g.lineStyle(3, PALETTE.red, 1 - pulse).strokeCircle(x, y, 30 + 45 * pulse);
     }
     if (!graphics.level || t - this.lastTrail < 0.045) return;
@@ -195,32 +200,64 @@ export class BattleArt {
     const g = this.ink;
     const { playerX: x, playerY: y } = game;
     const ev = game.run.evolutions;
+    const orbit = weaponTier(game.run, 'orbit');
+    const clone = weaponTier(game.run, 'clone');
     if (ev.orbit && game.orbiters.length) {
-      const r = game.orbiters[0].radius;
-      g.lineStyle(1, PALETTE.blue, 0.4).strokeCircle(x, y, r);
-      g.lineStyle(2, PALETTE.cyan, 0.7);
-      for (const o of game.orbiters) arc(g, x, y, r, o.angle - 0.6, 0.55);
+      g.lineStyle(1, PALETTE.blue, 0.34).strokeCircle(x, y, game.orbiters[0].radius);
     }
-    if (ev.clone) {
-      for (const c of game.clones) {
-        g.lineStyle(1, PALETTE.purple, 0.6).lineBetween(x, y, c.x, c.y);
+    for (const o of game.orbiters) {
+      const length = 0.15 + orbit * 0.07 + graphics.level * 0.08;
+      g.lineStyle(4 + orbit, PALETTE.blue, 0.45);
+      arc(g, x, y, o.radius, o.angle - length, length);
+      g.lineStyle(2, 0xc1eeff, 0.95);
+      arc(g, x, y, o.radius, o.angle - 0.14, 0.23);
+      if (orbit >= 2) {
+        g.lineStyle(1.5, PALETTE.cyan, 0.65);
+        arc(g, x, y, o.radius + 6, o.angle - length, length);
+      }
+    }
+    let used = 0;
+    for (const c of game.clones) {
+      for (let j = 1; j <= Math.min(graphics.level, 1 + clone); j++) {
+        const echo = this.cloneEchoes[used] ??= this.scene.add.image(0, 0, 'w_clone')
+          .setDepth(8.6).setTint(PALETTE.purple);
+        used++;
+        const a = c.angle - j * 0.18;
+        echo.setPosition(x + Math.cos(a) * c.distance, y + Math.sin(a) * c.distance)
+          .setVisible(true).setScale((1 - j * 0.22) * TEX_SCALE).setAlpha((0.19 + clone * 0.04) / j);
+      }
+      if (ev.clone) {
+        g.lineStyle(1, PALETTE.purple, 0.45).lineBetween(x, y, c.x, c.y);
         const f = t * 2 % 1;
         g.fillStyle(PALETTE.purple).fillCircle(x + (c.x - x) * f, y + (c.y - y) * f, 3);
       }
     }
+    for (; used < this.cloneEchoes.length; used++) this.cloneEchoes[used].setVisible(false);
     for (const p of game.projectiles) {
+      if (p.dead) continue;
       if (p.hostile) {
-        g.lineStyle(1.5, PALETTE.orange, 0.95).strokeCircle(p.x, p.y, p.radius + 2);
-      } else if (p.weapon === 'dart' && ev.dart) {
-        g.lineStyle(2, PALETTE.cyan, 0.6).lineBetween(p.x, p.y, p.x - p.vx * 0.065, p.y - p.vy * 0.065);
-      } else if (p.blast > 0 && ev.bomb) {
-        polygon(g.lineStyle(2, PALETTE.orange, 0.9), p.x, p.y, 14, 4, t * 4);
+        g.lineStyle(1.5, PALETTE.red, 0.95).strokeCircle(p.x, p.y, p.radius + 2);
+      } else if (p.blast > 0) {
+        const py = p.sprite?.y ?? p.y;
+        g.fillStyle(0x000511, 0.62).fillEllipse(p.x, p.y, 18, 7);
+        g.lineStyle(1, PALETTE.orange, 0.8).strokeEllipse(p.x, p.y, 16, 6);
+        if (ev.bomb) polygon(g.lineStyle(2, PALETTE.orange, 0.9), p.x, py, 14, 4, t * 4);
+      } else if (p.weapon) {
+        const tier = weaponTier(game.run, p.weapon);
+        const length = (0.024 + graphics.level * 0.014 + tier * 0.009);
+        const dx = p.vx * length;
+        const dy = p.vy * length;
+        g.lineStyle(2 + tier, p.color, 0.68).lineBetween(p.x, p.y, p.x - dx, p.y - dy);
+        g.lineStyle(1.4, 0xffffff, 0.94).lineBetween(p.x, p.y, p.x - dx * 0.55, p.y - dy * 0.55);
+        if (tier >= 1 && graphics.level) {
+          const offset = 5 / (Math.hypot(dx, dy) || 1);
+          for (let side = -1; side <= (tier >= 2 ? 1 : -1); side += 2) {
+            const sx = p.x + dy * offset * side;
+            const sy = p.y - dx * offset * side;
+            g.lineStyle(1, p.color, 0.72).lineBetween(sx - dx * 0.3, sy - dy * 0.3, sx - dx, sy - dy);
+          }
+        }
       }
-    }
-    if (graphics.level === 2 && t - this.lastCode > 3 && game.beams.length) {
-      this.lastCode = t;
-      const b = game.beams[0];
-      game.fx.text(b.x, b.y - 50, b.kind === 'ray' ? '/enemy/g.exec()' : b.kind === 'cone' ? '// block()' : 'burst()', '#94b9c9', 12);
     }
   }
 }

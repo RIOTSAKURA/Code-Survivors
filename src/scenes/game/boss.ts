@@ -1,3 +1,4 @@
+import { motion } from '../../core/quality';
 import { BOSS, BOSS2, DEPTH, ENTRANCE, PALETTE, TEX_SCALE } from '../../config';
 import { sfx } from '../../core/audio';
 import { bossHpMultiplier } from '../../core/runconfig';
@@ -113,8 +114,8 @@ function announceBossPhase(scene: GameContext, e: Enemy, phase: number): void {
           'check invalidated · weak point cycling faster',
         ]
       : ['thread spawned · barrage online', 'core dumping · spawning workers', 'heap corrupted · spiral overload'];
-  scene.cameras.main.flash(220, 255, 0, 64, false);
-  scene.cameras.main.shake(320, 0.01);
+  game.fx.impacts.add(e.x, e.y, 'phase', 0, e.color, 84);
+  if (motion.shake) scene.cameras.main.shake(320, 0.01);
   game.fx.burst(e.x, e.y, phase === 3 ? PALETTE.cyan : PALETTE.red, 26, 340, 0.7, 1);
   game.beams.push({
     kind: 'ring',
@@ -224,7 +225,7 @@ function bossSpiral(scene: GameContext, e: Enemy, dt: number, dist: number): voi
     e.spiralAt = 0;
     e.spiralAngle = game.rng.range(0, TAU);
     game.fx.burst(e.x, e.y, PALETTE.cyan, 20, 320, 0.6, 1);
-    scene.cameras.main.shake(220, 0.007);
+    if (motion.shake) scene.cameras.main.shake(220, 0.007);
     bus.emit('sfx', 'emp');
     return;
   }
@@ -371,7 +372,7 @@ export function updateEntrance(scene: GameContext, dt: number): void {
     }
     const cam = scene.cameras.main;
     cam.flash(170, 255, 0, 64, false);
-    cam.shake(520, 0.015);
+    if (motion.shake) cam.shake(520, 0.015);
     hud.damageFlash = 1;
     game.fx.burst(e.x, e.y, e.color, 30, 460, 0.85, 1.1);
     game.fx.burst(e.x, e.y, PALETTE.white, 14, 260, 0.6, 0.9);

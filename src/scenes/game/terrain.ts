@@ -7,7 +7,6 @@ import type { TerrainZone } from '../../data/terrain';
 import { isZoneSpent, stepCharge, zoneHazard, zoneMods } from '../../systems/terrain';
 import {
   drawBossWeak,
-  drawBreakpointMarks,
   drawDaemonAuras,
   drawEmpoweredEnemies,
   drawEvolvedBlasts,
@@ -170,7 +169,6 @@ function drawZones(scene: GameContext): void {
   drawEvolvedBlasts(scene, time);
   drawDaemonAuras(scene, time);
   drawEmpoweredEnemies(scene, time);
-  drawBreakpointMarks(scene, time);
   drawPacketFragments(scene, time);
   drawBossWeak(scene, time);
 }

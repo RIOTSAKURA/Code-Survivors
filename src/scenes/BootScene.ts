@@ -1,3 +1,4 @@
+import { DPR } from '../config';
 import Phaser from 'phaser';
 import {
   PARTICLE_GLYPHS,
@@ -43,6 +44,16 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
+    const size = 304 * DPR;
+    const aura = this.textures.createCanvas('menuAura', size, size)!;
+    const ctx = aura.context;
+    const r = size / 2;
+    const glow = ctx.createRadialGradient(r, r, 0, r, r, r);
+    glow.addColorStop(0, '#ffffff99');
+    glow.addColorStop(1, '#ffffff00');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, size, size);
+    aura.refresh();
     makePixelTexture(this);
     makeGridTexture(this, 'grid', 40, 5);
     makeDotTexture(this, 'dot', 8);
