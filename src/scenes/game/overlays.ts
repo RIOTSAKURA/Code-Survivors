@@ -220,44 +220,19 @@ export function drawBeams(scene: GameContext): void {
     const t = Math.max(0, b.life / b.maxLife);
     if (b.kind === 'ray') {
       const tier = weaponTier(game.run, 'ray');
-      const width = b.width * Math.min(1, t * 2, 0.48 + (1 - t) * 5);
       g.save().translateCanvas(b.x, b.y).rotateCanvas(b.angle);
-      g.fillStyle(b.color, (0.16 + tier * 0.035) * t).fillRect(0, -width / 2, b.length, width);
-      g.lineStyle((4 + tier) * t, b.color, 0.85).lineBetween(0, 0, b.length, 0);
-      g.lineStyle(1 + tier * 0.5, 0xffffff, t).lineBetween(0, 0, b.length, 0);
-      if (tier >= 1 && graphics.level) {
-        for (let j = 0; j < Math.min(tier, 2); j++) {
-          const offset = (1 - t) * b.length * 0.68;
-          const y = (j ? -1 : 1) * width * 0.4;
-          g.lineStyle(1.5, b.color, t).lineBetween(offset, y, offset + b.length * 0.32, y);
-        }
-      }
-      if (tier === 3) {
-        for (let i = 34; i < b.length; i += 64) {
-          g.lineStyle(2, b.color, t).lineBetween(i - 4, width / 2, i + 4, -width / 2);
-        }
-      }
+      g.lineStyle((6 + tier * 1.5) * t, b.color, 0.12 * t).lineBetween(0, 0, b.length, 0);
+      g.lineStyle(Math.max(1.5, 2.4 * t), PALETTE.white, 0.92 * t).lineBetween(0, 0, b.length, 0);
       g.restore();
     } else if (b.kind === 'blast') {
       const tier = weaponTier(game.run, 'bomb');
       const f = 1 - t;
       const r = b.length * (1 - (1 - Math.min(1, f * 3.5)) ** 2);
-      g.fillStyle(0xffb04c, 0.17 * t * t).fillCircle(b.x, b.y, r);
+      g.fillStyle(0xffb04c, 0.13 * t * t).fillCircle(b.x, b.y, r);
       if (f < 0.32) {
         g.fillStyle(0xffefbc, 0.8 * (1 - f / 0.32)).fillCircle(b.x, b.y, b.length * 0.23);
       }
-      g.lineStyle((3 + tier) * t, b.color, t).strokeCircle(b.x, b.y, r);
-      for (let j = 0; j < graphics.level; j++) {
-        g.lineStyle(2, 0xffcf78, t * 0.7).strokeCircle(b.x, b.y, r * (0.82 - j * 0.2));
-      }
-      if (graphics.level || tier === 3) {
-        const n = 10 + tier * 4;
-        for (let j = 0; j < n; j++) {
-          const a = TAU * j / n;
-          g.lineStyle(3, 0xffd076, t).lineBetween(b.x + r * Math.cos(a), b.y + r * Math.sin(a),
-            b.x + r * Math.cos(a + 4 / n), b.y + r * Math.sin(a + 4 / n));
-        }
-      }
+      g.lineStyle((2 + tier) * t, b.color, 0.8 * t).strokeCircle(b.x, b.y, r);
     } else if (b.kind === 'ring') {
       const radius = b.length * (1 + (b.grow ?? 0) * (1 - t));
       g.lineStyle(Math.max(1, b.width * t), b.color, 0.9 * t);
@@ -265,38 +240,14 @@ export function drawBeams(scene: GameContext): void {
       g.lineStyle(Math.max(1, b.width * 0.4 * t), PALETTE.white, 0.55 * t);
       g.strokeCircle(b.x, b.y, radius * 0.985);
     } else {
-      const points: Phaser.Geom.Point[] = [new Phaser.Geom.Point(b.x, b.y)];
-      const steps = Math.max(6, Math.ceil((b.spread / TAU) * 26));
       const radius = b.length * (1 + (b.grow ?? 0) * (1 - t));
-      for (let i = 0; i <= steps; i++) {
-        const a = b.angle - b.spread / 2 + (b.spread * i) / steps;
-        points.push(new Phaser.Geom.Point(b.x + Math.cos(a) * radius, b.y + Math.sin(a) * radius));
-      }
       const tier = weaponTier(game.run, 'cone');
       g.save().translateCanvas(b.x, b.y).rotateCanvas(b.angle);
-      const reach = radius * (0.62 + 0.35 * (1 - t));
       const half = b.spread * 0.42;
-      for (const offset of [0, -12]) {
-        g.lineStyle(2 + tier, 0xe2ebff, t).beginPath()
-          .arc(0, 0, reach + offset, -half, half).strokePath();
-      }
-      for (let i = 0; i < 2 + tier * graphics.level; i++) {
-        const a = -half + 2 * half * i / (1 + tier * graphics.level);
-        const x = reach * Math.cos(a);
-        const y = reach * Math.sin(a);
-        g.lineStyle(2, b.color, t).lineBetween(x - 16, y + 8, x + 4, y - 8);
-      }
+      g.fillStyle(b.color, 0.06 * t).fillTriangle(0, 0, radius * Math.cos(-half), radius * Math.sin(-half), radius * Math.cos(half), radius * Math.sin(half));
+      g.lineStyle(2 + tier, PALETTE.white, 0.7 * t).lineBetween(0, 0, radius * Math.cos(-half), radius * Math.sin(-half));
+      g.lineStyle(2 + tier, PALETTE.white, 0.7 * t).lineBetween(0, 0, radius * Math.cos(half), radius * Math.sin(half));
       g.restore();
-      if (game.run.evolutions.cone) {
-        for (let i = 1; i < steps; i++) {
-          const p = points[i];
-          g.lineStyle(2, b.color, t).lineBetween(p.x - 3, p.y + 5, p.x + 3, p.y - 5);
-        }
-      }
-      g.fillStyle(b.color, 0.18 * t);
-      g.fillPoints(points, true);
-      g.lineStyle(2, b.color, 0.6 * t);
-      g.strokePoints(points, true);
     }
   }
   game.dangerGraphics.clear();

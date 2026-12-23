@@ -59,22 +59,22 @@ export class BootScene extends Phaser.Scene {
     makeDotTexture(this, 'dot', 8);
     makeZoneGlowTexture(this, 'zoneGlow');
     makeZoneRingTexture(this, 'zoneRing');
-    makeGlyphTexture(this, 'player', '</>', { size: 30, glow: 11 });
-    makeGlyphTexture(this, 'orb_0', '0', { size: 16, glow: 2 });
-    makeGlyphTexture(this, 'orb_1', '1', { size: 16, glow: 2 });
+    makeGlyphTexture(this, 'player', '</>', { size: 30, glow: 14, glowAlpha: 0.9 });
+    makeGlyphTexture(this, 'orb_0', '0', { size: 16, glow: 5, glowAlpha: 0.62 });
+    makeGlyphTexture(this, 'orb_1', '1', { size: 16, glow: 5, glowAlpha: 0.62 });
     makeGlyphTexture(this, 'proj_bullet', '*', { size: 20, glow: 8 });
     for (const [key, glyph, size] of ENEMY_TEXTURES) {
-      for (const char of glyph) makeGlyphTexture(this, 'split_' + char, char, { size: 16, glow: 2 });
-      makeGlyphTexture(this, key, glyph, { size, glow: Math.round(size * 0.18) });
+      for (const char of glyph) makeGlyphTexture(this, 'split_' + char, char, { size: 16, glow: 4, glowAlpha: 0.62 });
+      makeGlyphTexture(this, key, glyph, { size, glow: Math.round(size * 0.3), glowAlpha: 0.78 });
     }
     for (const [key, glyph, size] of ITEM_TEXTURES) {
-      makeGlyphTexture(this, key, glyph, { size, glow: Math.round(size * 0.27) });
+      makeGlyphTexture(this, key, glyph, { size, glow: Math.round(size * 0.34), glowAlpha: 0.8 });
     }
     for (const [key, glyph, size] of WEAPON_TEXTURES) {
-      makeGlyphTexture(this, key, glyph, { size, glow: Math.round(size * 0.23) });
+      makeGlyphTexture(this, key, glyph, { size, glow: Math.round(size * 0.38), glowAlpha: 0.82 });
     }
     PARTICLE_GLYPHS.forEach((glyph, index) => {
-      makeGlyphTexture(this, particleKey(index), glyph, { size: 15, glow: 2 });
+      makeGlyphTexture(this, particleKey(index), glyph, { size: 15, glow: 4, glowAlpha: 0.66 });
     });
 
     document.getElementById('boot-hint')?.remove();

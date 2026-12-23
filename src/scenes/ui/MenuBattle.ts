@@ -46,10 +46,6 @@ export class MenuBattle {
     this.glow.setAlpha(0.63 + 0.37 * charge);
     this.marchers = this.particles = 0;
     for (const dart of this.darts) dart.setVisible(false);
-    for (let j = 0; j < 3; j++) {
-      const a = t * Math.PI / 4 + j * 2.1;
-      g.lineStyle(1, mint, 0.19).beginPath().arc(0, 0, 92 + 16 * j, a, a + 3.5).strokePath();
-    }
     const sweep = (t - 6) / 1.1;
     const angle = -0.66 + sweep;
     if (sweep >= 0 && sweep < 1) {
@@ -77,14 +73,6 @@ export class MenuBattle {
       this.marchers++;
       const alpha = Math.min(1, (age - 0.44) * 2) * (0.56 + age * 0.055);
       bug.setVisible(true).setPosition(x, y).setAlpha(alpha).setScale(TEX_SCALE * k * (syntax ? 1 : 0.55)).setRotation(syntax ? a - Math.PI / 2 : a);
-      g.save().translateCanvas(x, y).rotateCanvas(syntax ? a - Math.PI / 2 : a).scaleCanvas(k, k);
-      g.lineStyle(2, red, alpha);
-      for (let j = -1; syntax && j <= 1; j++) {
-        const v = j * (13 + 2 * Math.sin(t * 10 + i));
-        g.lineBetween(-9, j * 5, -16, v).lineBetween(9, j * 5, 16, v);
-      }
-      g.fillStyle(0x54132c, alpha).fillRoundedRect(-11, -9, 22, 20, 5).strokeRoundedRect(-11, -9, 22, 20, 5);
-      g.restore();
       const left = 8 - age;
       if (left < 0.38 && i < 15) {
         const f = 1 - (left / 0.38) ** 1.5;
@@ -95,15 +83,7 @@ export class MenuBattle {
         this.darts[i === 9 ? 1 : 0].setVisible(true).setPosition(px, py);
       }
     });
-    g.fillStyle(0x061c2c).fillCircle(0, 0, 46);
-    g.lineStyle(1, mint, 0.6).strokeCircle(0, 0, 46);
-    for (let j = 0; j < 4; j++) {
-      const a = j * Math.PI / 2 + t * Math.PI / 4;
-      g.save().rotateCanvas(a);
-      g.lineStyle(4, mint).beginPath().moveTo(50, -19).lineTo(50, 13).lineTo(38, 30).strokePath();
-      g.lineStyle(2, mint, 0.65).lineBetween(57, -13, 57, 8 + charge * 17);
-      g.restore();
-    }
+    g.fillStyle(mint, 0.08 + charge * 0.06).fillCircle(0, 0, 30);
   }
 
   private shatter(x: number, y: number, f: number): void {
